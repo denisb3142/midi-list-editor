@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI List Editor</title>
+  <style>
+    :root { color-scheme: dark; --accent: #F7C449; --pick: #3a3320; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #151515; color: #ddd; font: 13px -apple-system, Helvetica, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+    header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #222; border-bottom: 1px solid #333; flex-wrap: wrap; }
+    #region { font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    #count { color: #999; }
+    #status { margin-left: auto; color: #777; font-size: 12px; }
+    label { color: #999; font-size: 12px; display: flex; align-items: center; gap: 4px; }
+    #snap { font: 11px -apple-system, Helvetica, sans-serif; padding: 2px 9px; border-radius: 4px; border: 1px solid #5a5a5a; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
+    #snap:disabled, select:disabled { opacity: 0.6; cursor: default; }
+    #lunaGrid { color: #bbb; }
+    #snap[aria-pressed="true"] { color: #111; background: var(--accent); border-color: var(--accent); }
+    select { font: inherit; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 1px 4px; }
+    main { flex: 1; overflow: auto; position: relative; }
+    /* The playhead: white, as LUNA draws it, between the rows; it never takes a click. */
+    /* --hair is one physical pixel (0.5px on a Retina screen), set from devicePixelRatio. */
+    #playhead { position: absolute; left: 0; top: 0; height: var(--hair, 1px); background: #fff; box-shadow: none; pointer-events: none; z-index: 2; }
+    #playhead::before { content: ''; position: absolute; left: 0; top: calc(var(--hair, 1px) / 2 - 3px); border: 3px solid transparent; border-left: 4px solid #fff; border-right: 0; }
+    #catch { font: 11px -apple-system, Helvetica, sans-serif; padding: 2px 9px; border-radius: 4px; border: 1px solid #5a5a5a; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
+    #catch[aria-pressed="true"] { color: #111; background: var(--accent); border-color: var(--accent); }
+    #catch.paused { border-color: var(--accent); color: var(--accent); }
+    table { table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; outline: none; }
+    thead th { position: sticky; top: 0; z-index: 1; background: #1d1d1d; color: #999; font-weight: 500; text-align: left; padding: 5px 8px; border-bottom: 1px solid #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    th .grip { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; border-right: 1px solid #333; }
+    th .grip:hover, body.resizing th .grip { border-right-color: var(--accent); }
+    body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; }
+    td { padding: 3px 8px; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+    td.position, td.length { font-family: Menlo, monospace; font-size: 12px; }
+    td.ch, td.val, thead th.ch, thead th.val { text-align: right; }
+    thead th.ch, thead th.val { padding-right: 10px; }
+    td.status { color: #999; }
+    tr.event td.status { color: #8fb3d9; }
+    tr.event td:not(.editable):not(.status) { color: #aaa; }
+    tbody tr:nth-child(even) { background: #191919; }
+    tr.muted td { color: #666; }
+    td.editable:hover { background-color: #262626; }
+    td.picked { background-color: var(--pick); box-shadow: inset 0 0 0 1px var(--accent); }
+    table:not(:focus-within) td.picked { box-shadow: inset 0 0 0 1px #6b5a2a; }
+    td.editing { padding: 0; }
+    td.editing input { width: 100%; min-width: 0; font: inherit; color: #fff; background: #000; border: 1px solid var(--accent); padding: 2px 7px; outline: none; }
+    body.busy td { cursor: progress; }
+    td.editable { cursor: ns-resize; }
+    body.dragging, body.dragging * { cursor: ns-resize !important; user-select: none; }
+    td.dragged { color: var(--accent) !important; font-weight: 600; }
+    #empty { padding: 24px 12px; color: #777; text-align: center; }
+    footer { padding: 4px 10px; color: #777; font-size: 11px; border-top: 1px solid #2a2a2a; background: #1a1a1a; }
+    #message { padding: 5px 10px; background: #2d2610; color: var(--accent); font-size: 12px; }
+    #message.error { background: #3a1717; color: #ff9b9b; }
+    #selection { color: var(--accent); font-size: 12px; }
+    #filters { display: flex; gap: 4px; padding: 5px 10px; background: #1c1c1c; border-bottom: 1px solid #2c2c2c; flex-wrap: wrap; }
+    #filters button { font: 11px -apple-system, Helvetica, sans-serif; padding: 3px 9px; border-radius: 4px; border: 1px solid #3a3a3a; background: #232323; color: #666; cursor: pointer; }
+    #filters button.present { color: #e8e8e8; border-color: #5a5a5a; background: #2e2e2e; }
+    #filters button.present[aria-pressed="true"] { color: #111; background: var(--accent); border-color: var(--accent); }
+    #filters button[aria-pressed="false"] { text-decoration: line-through; }
+    #filters button:not(.present)[aria-pressed="true"] { color: #777; }
+    /* Selected rows: a clear band, stronger than the zebra stripes and the hover. */
+    tbody tr.selected td { background-color: #2f4a6e; color: #fff; }
+    tbody tr.selected.muted td { color: #b9c6d8; }
+    tbody tr.selected td.picked { background-color: #3d5f8c; }
+    table:not(:focus-within) tbody tr.selected td { background-color: #2a3a50; }
+    /* A note's velocity: a faint bar behind the number, as long as the velocity (127 = full). */
+    td.val.velocity { background-image: linear-gradient(rgba(247, 196, 73, 0.16), rgba(247, 196, 73, 0.16)); background-repeat: no-repeat; background-origin: content-box; background-size: var(--vel, 0%) 60%; background-position: right center; }
+    tr.muted td.val.velocity { background-image: linear-gradient(rgba(160, 160, 160, 0.14), rgba(160, 160, 160, 0.14)); }
+    td.editing.velocity { background-image: none; }
+    /* The "+" menu. */
+    .addwrap { position: relative; }
+    #add { font: 600 14px -apple-system, Helvetica, sans-serif; line-height: 1; width: 24px; height: 22px; padding: 0; border-radius: 4px; border: 1px solid #5a5a5a; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
+    #add[aria-expanded="true"], #add:hover { border-color: var(--accent); color: var(--accent); }
+    #addMenu { position: absolute; top: 26px; left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 130px; padding: 4px; background: #262626; border: 1px solid #444; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+    #addMenu[hidden] { display: none; }
+    #addMenu button { font: 12px -apple-system, Helvetica, sans-serif; text-align: left; padding: 4px 10px; border: 0; border-radius: 4px; background: none; color: #ddd; cursor: pointer; }
+    #addMenu button:hover, #addMenu button:focus { background: #2f4a6e; color: #fff; outline: none; }
+    #addMenu .sub { position: relative; display: flex; flex-direction: column; }
+    #addMenu [data-type="control"]::after { content: '▸'; float: right; color: #888; margin-left: 12px; }
+    #addMenu [data-type="control"][aria-expanded="true"] { background: #2f4a6e; color: #fff; }
+    #ccMenu { position: absolute; left: calc(100% + 6px); top: -5px; display: flex; flex-direction: column; min-width: 190px; max-height: min(70vh, 460px); overflow-y: auto; padding: 4px; background: #262626; border: 1px solid #444; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
+    #ccMenu[hidden] { display: none; }
+    #ccMenu .group { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #777; padding: 6px 10px 2px; }
+    #ccMenu .group:empty { padding: 0; margin: 4px 6px; border-top: 1px solid #3a3a3a; }
+    #ccMenu button { display: flex; justify-content: space-between; gap: 12px; }
+    #ccMenu button .n { color: #777; font-variant-numeric: tabular-nums; }
+    #ccMenu button:hover .n, #ccMenu button:focus .n { color: #cfd8e6; }
+    #ccMenu .othercc { display: flex; gap: 6px; padding: 4px 10px 6px; }
+    #ccMenu .othercc[hidden] { display: none; }
+    #ccMenu .othercc input { font: inherit; font-size: 12px; width: 64px; background: #1a1a1a; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 2px 6px; }
+    #ccMenu .othercc input.invalid { border-color: #d66; color: #ff9b9b; }
+    #ccMenu .othercc button { display: inline; border: 1px solid #5a5a5a; background: #2e2e2e; padding: 2px 10px; }
+    /* More filters. */
+    #more { padding: 0 10px; background: #1c1c1c; border-bottom: 1px solid #2c2c2c; font-size: 12px; color: #999; }
+    #more summary { cursor: pointer; padding: 4px 0; user-select: none; }
+    #more.active summary { color: var(--accent); }
+    #more .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 2px 0 7px; }
+    #more input[type="text"] { font: inherit; width: 52px; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 1px 5px; }
+    #more input.invalid { border-color: #d66; color: #ff9b9b; }
+    #ccFilter { max-width: 150px; }
+    #more .actions { display: flex; gap: 6px; }
+    #more .actions button { font: 11px -apple-system, Helvetica, sans-serif; padding: 2px 9px; border-radius: 4px; border: 1px solid #5a5a5a; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
+    #more .actions button:hover { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="addwrap">
+      <button type="button" id="add" title="Add a Note, Control, Pitch Bend, Aftertouch or Program at the playhead" aria-haspopup="menu" aria-expanded="false">+</button>
+      <div id="addMenu" role="menu" hidden></div>
+    </div>
+    <div id="region"></div>
+    <div id="count"></div>
+    <div id="selection"></div>
+    <label title="How Position and Length read: bar beat 1/16 tick (2 1 2 228) or bar beat tick (2 1 468). Typed values use the same format.">Display
+      <select id="display"></select>
+    </label>
+    <label title="The last column: the note's length, or its end position (as Logic's End)">Show
+      <select id="lengthMode" aria-label="Length or End"></select>
+    </label>
+    <label title="The grid arrows and drags step by, as LUNA's GRID menu. Follow LUNA uses LUNA's GRID and SNAP (Adaptive: 1/64).">Division
+      <select id="division"></select>
+      <select id="modifier" aria-label="Grid modifier"></select>
+      <span id="lunaGrid" hidden></span>
+    </label>
+    <button type="button" id="catch" aria-pressed="true">Catch</button>
+    <button type="button" id="snap" title="Snap on: arrows and drags move Position and Length by a grid step. Snap off (free mode): by one tick. Shift moves a beat, Option a tick, either way.">Snap</button>
+    <label title="Select the selected notes in LUNA's piano roll too, and follow its note selection">
+      <input type="checkbox" id="sync"> Sync with piano roll
+    </label>
+    <div id="status">connecting...</div>
+  </header>
+  <nav id="filters" aria-label="Show or hide event types"></nav>
+  <details id="more">
+    <summary>More filters<span id="moreCount"></span></summary>
+    <div class="row">
+      <label title="Show only Control events of this number (other types are not affected)">CC <select id="ccFilter"></select></label>
+      <label title="Show only rows on this MIDI channel">Channel <select id="chFilter"></select></label>
+      <label title="Notes (and Poly AT) from this note to that one, both included: C3, F#4 or 60">Notes <input type="text" id="noteFrom" placeholder="from" spellcheck="false"> – <input type="text" id="noteTo" placeholder="to" spellcheck="false"></label>
+      <label title="Val from this value to that one, both included (velocity for notes; -8192..8191 for Pitch Bend)">Val <input type="text" id="valFrom" placeholder="from" spellcheck="false"> – <input type="text" id="valTo" placeholder="to" spellcheck="false"></label>
+      <label title="Show only rows between LUNA's locators"><input type="checkbox" id="locFilter"> Locators only</label>
+      <span class="actions">
+        <button type="button" id="selectFiltered" title="Select every row the filters show">Select filtered</button>
+        <button type="button" id="resetFilters" title="Clear More filters (the type buttons stay as they are)">Reset</button>
+      </span>
+    </div>
+  </details>
+  <div id="message" hidden></div>
+  <main>
+    <div id="empty">Select a MIDI region in the Timeline.</div>
+    <div id="playhead" hidden></div>
+    <table id="table" hidden>
+      <colgroup><col data-column="position"><col data-column="status"><col data-column="ch"><col data-column="num"><col data-column="val"><col data-column="length"></colgroup>
+      <thead><tr><th class="position">Position</th><th class="status">Status</th><th class="ch">Ch</th><th class="num">Num</th><th class="val">Val</th><th class="length">Length</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <footer>Click · ⇧click range · ⌘click add/remove · ⌘A all · Drag a value up/down (⇧ larger, ⌥ finer) · Double-click or Enter edits (all selected rows) · Tab / ⇧Tab next / previous value · Esc cancels · ↑↓ adjust (⇧ larger, ⌥ by tick; Snap off: by tick) · ←→ column · Page Up/Down row · ⌘C copy · ⌘V paste at the playhead · ⌘D duplicate · ⌫ delete · ⌘Z undoes in LUNA</footer>
+  <script src="vendor/luna.global.js"></script>
+  <script src="logic.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

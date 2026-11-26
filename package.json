@@ -1,0 +1,26 @@
+{
+  "name": "midi-list-editor",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "MIDI List Editor: a LUNA Add On that edits MIDI events in a list, in the style of Logic Pro 9's Event List",
+  "author": "Denis",
+  "license": "MIT",
+  "homepage": "https://github.com/denisb3142/midi-list-editor#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denisb3142/midi-list-editor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/denisb3142/midi-list-editor/issues"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  }
+}
