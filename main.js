@@ -66,6 +66,13 @@ let drag = null; // the drag in progress
 let busy = false;
 let steps = [];
 let syncing = false; // writing our selection to LUNA
+// Hidden (panel or window closed, page in the background): the page lets go of LUNA, see suspend().
+let suspended = false;
+let suspendWanted = false; // hidden while an edit was running: suspend once it is done
+let generation = 0; // bumps on each suspend, so work started before it stops there
+let keys = null; // LUNA's shortcuts, bound to the connection
+let lunaReleases = []; // the connection's own subscriptions
+let stash = null; // the selection and scroll kept over a pause, to put back on resume
 let followPending = false; // LUNA's selection moved while we were writing ours: look again after
 let lastSynced = null; // the note selection (sorted row ids) LUNA and the list last agreed on
 
@@ -155,7 +162,7 @@ function emptyText() {
 function render() {
   // Never rebuild under an open text field (it would throw away what the user is typing) or
   // under a drag (its rows show the preview; the drag renders when it ends).
-  if (editor || drag) return;
+  if (editor || drag || suspended) return;
   if (!region) return showEmpty('Select a MIDI region in the Timeline.');
   ({ all: allRows, shown: rows } = computeRows());
   const trackName = region.track?.name.value ?? '';
@@ -1399,6 +1406,7 @@ function scheduleFollow() {
 
 /** Find the selected MIDI region again and follow it. */
 async function followSelection() {
+  if (suspended || !session) return;
   // Our own selection writes: runEdits and syncToLuna look again once they are done.
   if (busy || syncing) {
     followPending = true;
@@ -1448,6 +1456,14 @@ async function followSelection() {
     anchor = null;
     lastSynced = null;
   }
+  // Back from a pause on the same region: the user's rows are selected again where they were.
+  const back = stash && region && stash.clipId === region.clip.id ? stash : null;
+  stash = null;
+  if (back) {
+    selected = back.selected;
+    picked = back.picked;
+    anchor = back.anchor;
+  }
   if (region) {
     const { clip, segment, playlist } = region;
     await clip.midi.ready();
@@ -1466,16 +1482,25 @@ async function followSelection() {
   }
   render();
   paintSelection();
+  if (back) {
+    scrollListTo(back.scrollTop);
+    lastSynced = noteKey([...selected].filter((id) => rowById(id)?.kind === 'note'));
+  }
   adoptFromLuna();
 }
 
 async function bindSession() {
+  if (suspended || !luna) return;
+  const gen = generation;
+  const stale = () => gen !== generation;
   releaseAll(sessionReleases);
   releaseAll(regionReleases);
   region = null;
   editor = null;
-  selected = new Set();
-  picked = null;
+  if (!stash) {
+    selected = new Set();
+    picked = null;
+  }
   lookup++;
   session = luna.sessions.current();
   lunaGridChanged(); // none until the session is bound below
@@ -1485,6 +1510,7 @@ async function bindSession() {
   }
   await session.ready();
   await Promise.all([session.playlists.load(), session.musical.ready()]);
+  if (stale()) return;
   setStatus(session.name.value ?? session.uid);
 
   const ctx = session.context;
@@ -1516,28 +1542,126 @@ async function bindSession() {
   await followSelection();
 }
 
-async function connect() {
-  wireTable();
+/** Connect to LUNA and follow its focused session. Run at load, and again on resume(). */
+async function start() {
+  const gen = generation;
+  const stale = () => gen !== generation || suspended;
+  setStatus('connecting...');
+  let client;
   for (;;) {
+    if (stale()) return;
     try {
       // Inside LUNA the page URL carries ?port=; in a browser this falls back to LUNA on localhost.
-      luna = await Luna.connect();
+      client = await Luna.connect();
       break;
     } catch (e) {
       setStatus(e instanceof Luna.NotRunning ? 'waiting for LUNA...' : e.message);
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
+  if (stale()) {
+    client.close().catch(() => {});
+    return;
+  }
+  luna = client;
   // LUNA's standard undo, redo, play and record keys, for any key this page does not handle:
   // Cmd+Z here undoes the last edit in LUNA, as it does in LUNA itself.
-  Luna.bindShortcuts(luna);
+  keys = Luna.bindShortcuts(luna);
   await luna.sessions.ready();
-  luna.sessions.focused.onChange(bindSession);
-  luna.sessions.items.onChange(bindSession);
-  luna.status.onChange(() => {
-    if (luna.status.value === 'disconnected') setStatus('reconnecting...');
+  if (stale()) return;
+  const bind = () => bindSession().catch((e) => {
+    if (!suspended) console.warn('MIDI List Editor: could not follow the session', e);
   });
-  await bindSession();
+  lunaReleases.push(luna.sessions.focused.onChange(bind));
+  lunaReleases.push(luna.sessions.items.onChange(bind));
+  lunaReleases.push(luna.status.onChange(() => {
+    if (luna?.status.value === 'disconnected') setStatus('reconnecting...');
+  }));
+  await bind();
 }
 
-connect();
+// ---- Hidden: let go of LUNA ------------------------------------------------------------------
+//
+// LUNA keeps a closed Add On's page loaded and running, hidden (docs/MANIFEST.md,
+// `unload_on_close`). The manifest sets `unload_on_close`, so closing the panel or the window
+// unloads the page outright. For every other way the page is hidden (another browser panel in
+// front of a still-loaded page, LUNA's window minimised or covered), it stops all its work:
+// no subscriptions, no connection (so no playhead pushes reach it), no rows held. It comes
+// back, reconnected, with the same rows selected, when it is shown again.
+
+const idle = () => !busy && !editor && !drag && !pending && !syncing;
+
+function requestSuspend() {
+  suspendWanted = true;
+  trySuspend();
+}
+
+function trySuspend() {
+  if (!suspendWanted || suspended) return;
+  // Never drop an edit half-way: a drag, a typed value or a write to LUNA finishes first.
+  if (!idle()) {
+    setTimeout(trySuspend, 200);
+    return;
+  }
+  suspend();
+}
+
+async function suspend() {
+  suspended = true;
+  suspendWanted = false;
+  generation++;
+  lookup++;
+  if (region) stash = { clipId: region.clip.id, selected, picked, anchor, scrollTop: scroller().scrollTop };
+  clearTimeout(followTimer);
+  followTimer = null;
+  clearTimeout(messageTimer);
+  releaseAll(regionReleases);
+  releaseAll(sessionReleases);
+  releaseAll(lunaReleases);
+  keys?.dispose();
+  keys = null;
+  const client = luna;
+  luna = null;
+  session = null;
+  region = null;
+  allRows = [];
+  rows = [];
+  selected = new Set();
+  picked = null;
+  anchor = null;
+  beforeClick = null;
+  steps = [];
+  lastSynced = null;
+  lunaGrid = null;
+  followPending = false;
+  $('rows').replaceChildren();
+  $('table').hidden = true;
+  $('playhead').hidden = true;
+  $('addMenu').hidden = true;
+  $('empty').textContent = 'Paused while hidden.';
+  $('empty').hidden = false;
+  $('message').hidden = true;
+  setStatus('paused (hidden)');
+  try {
+    await client?.close();
+  } catch {}
+}
+
+function resume() {
+  suspendWanted = false;
+  if (!suspended) return;
+  suspended = false;
+  start();
+}
+
+function wireVisibility() {
+  document.addEventListener('visibilitychange', () => (document.hidden ? requestSuspend() : resume()));
+  window.addEventListener('pagehide', requestSuspend);
+  window.addEventListener('pageshow', () => {
+    if (!document.hidden) resume();
+  });
+}
+
+wireTable();
+wireVisibility();
+start();

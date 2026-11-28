@@ -52,6 +52,9 @@ window.
 - A faint **velocity bar** behind each note's velocity.
 - **Columns** can be resized from the header edge; double-click the edge to fit.
 - Your choices (display, filters, column widths…) are remembered.
+- **Light on memory**: closing the panel or the window unloads the Add On completely, so it
+  frees all its memory. While its page is hidden without being closed, it pauses: it
+  disconnects from LUNA and comes back with the same selection when shown again.
 
 ## Keyboard and mouse
 
@@ -186,6 +189,9 @@ sa propre fenêtre.
 - **Colonnes** redimensionnables par le bord de leur en-tête ; un double-clic sur le bord
   ajuste la largeur au contenu.
 - Vos choix (affichage, filtres, largeurs…) sont mémorisés.
+- **Économe en mémoire** : fermer le panneau ou la fenêtre décharge complètement l'Add On,
+  qui libère alors toute sa mémoire. Tant que sa page est cachée sans être fermée, il se met
+  en pause : il se déconnecte de LUNA et reprend avec la même sélection quand il réapparaît.
 
 ## Clavier et souris
 

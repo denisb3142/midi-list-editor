@@ -1,7 +1,7 @@
 {
   "name": "midi-list-editor",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "MIDI List Editor: a LUNA Add On that edits MIDI events in a list, in the style of Logic Pro 9's Event List",
   "author": "Denis",

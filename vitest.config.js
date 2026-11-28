@@ -6,5 +6,6 @@ export default defineConfig({
     // The tests import the SDK by its package name; serve it from the vendored bundle.
     alias: { '@uaudio/luna-builder-sdk': fileURLToPath(new URL('./tests/luna.js', import.meta.url)) },
   },
-  test: { include: ['tests/**/*.test.js'], environment: 'node' },
+  // --expose-gc: tests/page-memory.test.js measures the heap after garbage collection.
+  test: { include: ['tests/**/*.test.js'], environment: 'node', execArgv: ['--expose-gc'] },
 });
