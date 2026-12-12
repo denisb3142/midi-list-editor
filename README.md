@@ -10,6 +10,24 @@ one undo step in LUNA (Cmd+Z).
 Requires LUNA 3.1.2 or later. Opens in the browser panel beside the Timeline, or in its own
 window.
 
+![MIDI List Editor 1.0.2: MIDI In on, the type filters, a muted note, Sustain named in Length/Info](docs/announce-1.0.2.png)
+
+## What's new in 1.0.2
+
+- **MIDI In**, as in Logic's Event List: play a note on your MIDI keyboard to give the note
+  under the cursor its pitch and velocity (a selected chord moves as one), or turn a learned
+  encoder to edit the value under the cursor. **Advance** corrects a melody note by note.
+- **Quantize** menu and **Q** button (or the Q key): snap the selected notes to 1/4 … 1/64 or
+  triplets, keeping their lengths. One undo step.
+- **M column**: click to mute or unmute a note.
+- **Length/Info**: a CC shows its number in Num and its name (Sustain…) in Length/Info, as in
+  Logic. The columns shrink to fit a narrow panel.
+- **Filters**: the type buttons as a grid, with **SysEx**; the CC and channel filters take
+  several values at once (Modulation + Sustain), with All and None.
+- **Positions with dots** (`2. 1. 2. 228`) as a display option.
+- **Fold the header** to give a narrow panel's height to the list.
+- Built on LUNA Builder SDK 3.1.2 Update 2.
+
 ## Features
 
 - **The list follows LUNA.** Click a MIDI region in the Timeline and its events appear. Edits
@@ -17,15 +35,23 @@ window.
 - **Edit in place.** Double-click or press Enter to type a value. Or drag a value up or down,
   or use the ↑/↓ arrows. Shift moves in larger steps, Option in finer ones. With several rows
   selected, the edit applies to all of them.
-- **Columns**
+- **Columns**, as in Logic's Event List
+  - M: click to mute or unmute a note (every selected note when it is part of the
+    selection), one undo step. Only notes can be muted from the list.
   - Position.
   - Status.
   - Ch.
-  - Num: the note, or the CC by its standard name (Modulation, Volume, Sustain…).
+  - Num: the note, or the CC number (64).
   - Val: velocity or value. Pitch Bend shows as one value from -8192 to +8191, 0 being the
     centre.
-  - Length, or End (the note's end position, as in Logic).
-- **Display**: "Bar Beat 1/16 Tick" (`2 1 2 228`) or "Bar Beat Tick" (`2 1 468`).
+  - Length/Info: a note's length, or its End (its end position, as in Logic); a CC's name
+    (Sustain, Modulation…).
+  - The columns shrink to fit a narrow panel, so none is cut off.
+- **Display**: "Bar Beat 1/16 Tick" (`2 1 2 228`), "Bar Beat Tick" (`2 1 468`), or the same
+  with dots (`2. 1. 2. 228`, `2. 1. 468`). Typed positions take either form.
+- **Quantize**: choose a value (1/4 to 1/64, or 1/4 to 1/32 triplets) and press **Q** (or the
+  Q key) to snap the selected notes' starts to that grid, keeping their lengths. One undo
+  step. The grid starts again at each bar; other events are not quantized.
 - **Division and Snap**
   - The step for arrows and drags uses exactly LUNA's GRID values (Bar, Beat, 1/2 … 1/64),
     with Dotted and Triplet.
@@ -42,11 +68,51 @@ window.
 - **Copy, paste, duplicate**: Cmd+C, Cmd+V (pastes at the playhead, keeping the spacing),
   Cmd+D (duplicates just after the selection).
 - **Filters**
-  - One button per event type.
-  - **More filters**: CC number, MIDI channel, note range, Val range, and "Locators only".
-    The filters combine.
+  - One button per event type, as a grid: Notes, Control, Aftertouch, Poly AT, Pitch Bend,
+    Program, SysEx. Click a button to hide its type, click again to show it; this choice is
+    remembered. A button tells two things at once:
+    - **yellow**: the type is in the region shown, and shown;
+    - **grey**: the type is not in this region (a region with only notes has every button
+      grey but Notes). It lights up as soon as the region holds such an event;
+    - **struck through**: the type is hidden by its button, whether it is in the region or
+      not. If Notes itself is struck through, the list says "Every type in this region is
+      hidden by the filters": click Notes to show them again.
+    Hover a button to read its state.
+  - **More filters**: CC numbers, MIDI channels, note range, Val range, and "Locators only".
+    The CC and channel menus take several values at once (for example Modulation + Sustain),
+    with All and None; the closed menu shows how many are chosen ("CC (2)"). The filters
+    combine.
   - "Select filtered" selects every row shown. "Reset" clears More filters.
 - **Selection synced with LUNA's piano roll**, both ways (it can be turned off).
+- **MIDI In**, as in Logic's Event List. Turn it on with its button (the MIDI socket icon,
+  lit when on) and play your MIDI keyboard:
+  - a played note gives the note under the cursor its pitch and velocity. With several notes
+    selected, the others move by the same interval (a chord keeps its shape) and all take the
+    played velocity. A chord played counts as its lowest note;
+  - **Learn CC**, then turn an encoder: that encoder alone edits the value under the cursor.
+    Val and Num take the encoder's value; Position, Length and Ch move one step per encoder
+    step. Each turn is one undo step;
+  - **Advance** (off by default, remembered) lets you correct a melody note by note from
+    your keyboard: with MIDI In on and Advance ticked, after each note you play, the
+    selection moves on to the next note. Exactly:
+    - only notes are visited, in the list's order (by position; notes at the same position
+      from low to high). Control, Pitch Bend, Aftertouch, Poly AT, Program and SysEx rows are
+      skipped, and so are notes hidden by the filters. It stays in the region shown;
+    - the next note is chosen before the edit, so a note that moves elsewhere in the list
+      because its pitch changed does not make it skip one;
+    - with several notes selected (a chord), the whole chord moves by the interval you play
+      and takes its velocity, then the selection goes back to a single note: the first one
+      after the note under the cursor that was not part of the chord;
+    - at the last note, the note changes, the cursor stays on it, and a message says it was
+      the last one (play again and it changes that note again);
+    - when nothing can change (the cursor is not on a note, a chord would go past G9, or LUNA
+      refuses the edit), the cursor does not move;
+  - choose the keyboard, or All keyboards (control surfaces such as a Mackie Control are left
+    out, since they already drive LUNA);
+  - MIDI In pauses by itself while LUNA records. It is off each time the Add On opens.
+- **Fold the header**: the arrow next to the title hides the settings and filters, so a
+  narrow panel keeps its height for the list (only the title and the column headers stay).
+  Remembered. A "MIDI In" badge shows while MIDI In is on.
 - **Playhead line** between the rows. **Catch** scrolls the list to keep the line in view.
   Scrolling or editing pauses it until you click Catch again.
 - A faint **velocity bar** behind each note's velocity.
@@ -71,6 +137,7 @@ window.
 | Drag a value up or down | Change it (Shift: larger, Option: finer) |
 | Cmd+C · Cmd+V · Cmd+D | Copy · paste at the playhead · duplicate |
 | Delete, Backspace | Delete the selected rows |
+| Q | Quantize the selected notes |
 | Cmd+Z · Cmd+Shift+Z | Undo · redo in LUNA |
 
 ## Known limits
@@ -88,6 +155,11 @@ These come from what LUNA and its SDK let an Add On do (LUNA 3.1.2, SDK 3.1.2):
 - Pitch Bend values and Aftertouch or Program values are written when you release a drag. LUNA
   does not follow them live during the drag.
 - A note without a note-off can only have its velocity changed.
+- Only notes can be muted from the M column: LUNA's SDK cannot mute other events.
+- Moving, quantizing or changing the pitch, length or channel of a **muted** note takes two
+  undo steps: LUNA rewrites the note, then it is muted again.
+- With MIDI In, LUNA also plays the notes (and the encoder's CC) on the selected instrument
+  track, as Logic does: you hear what you play, and nothing is recorded unless LUNA records.
 - Reinstalling or updating the Add On resets its remembered settings: LUNA gives each install
   fresh storage.
 - Tested on macOS. Not yet tested on Windows.
@@ -143,6 +215,23 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 Nécessite LUNA 3.1.2 ou plus récent. S'ouvre dans le panneau à côté de la Timeline, ou dans
 sa propre fenêtre.
 
+## Nouveautés de la 1.0.2
+
+- **MIDI In**, comme dans l'Event List de Logic : jouez une note sur votre clavier MIDI pour
+  donner sa hauteur et sa vélocité à la note sous le curseur (un accord sélectionné est
+  transposé d'un bloc), ou tournez un encodeur appris pour modifier la valeur sous le
+  curseur. **Advance** permet de corriger une mélodie note par note.
+- Menu **Quantize** et bouton **Q** (ou touche Q) : cale les notes sélectionnées sur 1/4 … 1/64
+  ou en triolets, en gardant leur durée. Une seule étape d'annulation.
+- **Colonne M** : un clic mute ou démute une note.
+- **Length/Info** : un CC affiche son numéro dans Num et son nom (Sustain…) dans Length/Info,
+  comme dans Logic. Les colonnes rétrécissent pour tenir dans un panneau étroit.
+- **Filtres** : les boutons de type en grille, avec **SysEx** ; les filtres CC et Canal
+  acceptent plusieurs valeurs à la fois (Modulation + Sustain), avec All et None.
+- **Positions avec des points** (`2. 1. 2. 228`) en option d'affichage.
+- **Repli de l'en-tête** pour laisser la hauteur d'un panneau étroit à la liste.
+- Basé sur le LUNA Builder SDK 3.1.2 Update 2.
+
 ## Fonctions
 
 - **La liste suit LUNA.** Cliquez une région MIDI dans la Timeline et ses événements
@@ -151,15 +240,25 @@ sa propre fenêtre.
   pouvez aussi glisser une valeur vers le haut ou le bas, ou utiliser les flèches ↑/↓. Shift
   fait des pas plus grands, Option des pas plus fins. Avec plusieurs lignes sélectionnées, la
   modification s'applique à toutes.
-- **Colonnes**
+- **Colonnes**, comme dans l'Event List de Logic
+  - M : un clic mute ou démute une note (toutes les notes sélectionnées si elle en fait
+    partie), en une seule étape d'annulation. Seules les notes peuvent être mutées depuis la
+    liste.
   - Position.
   - Status.
   - Ch.
-  - Num : la note, ou le CC sous son nom standard (Modulation, Volume, Sustain…).
+  - Num : la note, ou le numéro du CC (64).
   - Val : vélocité ou valeur. Le Pitch Bend s'affiche en une seule valeur de -8192 à +8191,
     0 étant le centre.
-  - Length, ou End (la position de fin de la note, comme dans Logic).
-- **Affichage** : « Bar Beat 1/16 Tick » (`2 1 2 228`) ou « Bar Beat Tick » (`2 1 468`).
+  - Length/Info : la durée d'une note, ou son End (sa position de fin, comme dans Logic) ;
+    le nom d'un CC (Sustain, Modulation…).
+  - Les colonnes rétrécissent pour tenir dans un panneau étroit : aucune n'est coupée.
+- **Affichage** : « Bar Beat 1/16 Tick » (`2 1 2 228`), « Bar Beat Tick » (`2 1 468`), ou les
+  mêmes avec des points (`2. 1. 2. 228`, `2. 1. 468`). La saisie accepte les deux formes.
+- **Quantize** : choisissez une valeur (1/4 à 1/64, ou triolets de 1/4 à 1/32) et appuyez sur
+  **Q** (ou la touche Q) pour caler le début des notes sélectionnées sur cette grille, en
+  gardant leur durée. Une seule étape d'annulation. La grille repart à chaque mesure ; les
+  autres événements ne sont pas quantifiés.
 - **Division et Snap**
   - Le pas des flèches et des glissements reprend exactement les valeurs du GRID de LUNA
     (Bar, Beat, 1/2 … 1/64), avec Dotted et Triplet.
@@ -176,12 +275,56 @@ sa propre fenêtre.
 - **Copier, coller, dupliquer** : Cmd+C, Cmd+V (colle à la position du playhead en gardant
   les écarts entre lignes), Cmd+D (duplique juste après la sélection).
 - **Filtres**
-  - Un bouton par type d'événement.
-  - **More filters** : numéro de CC, canal MIDI, plage de notes, plage de valeurs Val, et
-    « Locators only ». Les filtres se combinent.
+  - Un bouton par type d'événement, en grille : Notes, Control, Aftertouch, Poly AT, Pitch
+    Bend, Program, SysEx. Un clic sur un bouton masque son type, un second clic le réaffiche ;
+    ce choix est mémorisé. Un bouton indique deux choses à la fois :
+    - **jaune** : le type est présent dans la région affichée, et affiché ;
+    - **gris** : le type est absent de cette région (dans une région qui ne contient que des
+      notes, tous les boutons sont gris sauf Notes). Il s'allume dès que la région contient
+      un tel événement ;
+    - **barré** : le type est masqué par son bouton, qu'il soit présent dans la région ou non.
+      Si Notes lui-même est barré, la liste indique « Every type in this region is hidden by
+      the filters » : cliquez sur Notes pour les réafficher.
+    Survolez un bouton pour lire son état.
+  - **More filters** : numéros de CC, canaux MIDI, plage de notes, plage de valeurs Val, et
+    « Locators only ». Les menus CC et Canal acceptent plusieurs valeurs à la fois (par exemple
+    Modulation + Sustain), avec All et None ; le menu fermé affiche le nombre de valeurs
+    choisies (« CC (2) »). Les filtres se combinent.
   - « Select filtered » sélectionne toutes les lignes affichées. « Reset » efface More
     filters.
 - **Sélection synchronisée avec le piano roll de LUNA**, dans les deux sens (désactivable).
+- **MIDI In**, comme dans l'Event List de Logic. Activez-le avec son bouton (l'icône de prise
+  MIDI, allumée quand il est actif) et jouez sur votre clavier MIDI :
+  - une note jouée donne sa hauteur et sa vélocité à la note sous le curseur. Avec plusieurs
+    notes sélectionnées, les autres sont transposées du même intervalle (l'accord est conservé)
+    et toutes prennent la vélocité jouée. Un accord joué compte pour sa note la plus grave ;
+  - **Learn CC**, puis tournez un encodeur : cet encodeur seul modifie la valeur sous le
+    curseur. Val et Num prennent la valeur de l'encodeur ; Position, Length et Ch avancent d'un
+    pas par cran. Chaque mouvement d'encodeur est une seule étape d'annulation ;
+  - **Advance** (désactivé par défaut, mémorisé) permet de corriger une mélodie note par
+    note en jouant au clavier : avec MIDI In actif et Advance coché, après chaque note jouée,
+    la sélection passe à la note suivante. Précisément :
+    - seules les notes sont parcourues, dans l'ordre de la liste (par position ; à position
+      égale, de la plus grave à la plus aiguë). Les lignes Control, Pitch Bend, Aftertouch,
+      Poly AT, Program et SysEx sont sautées, ainsi que les notes masquées par les filtres.
+      Advance reste dans la région affichée ;
+    - la note suivante est choisie avant la modification : une note qui change de place dans
+      la liste parce que sa hauteur a changé ne fait pas sauter une note ;
+    - avec plusieurs notes sélectionnées (un accord), tout l'accord est transposé de
+      l'intervalle joué et prend sa vélocité, puis la sélection revient à une seule note : la
+      première après la note sous le curseur qui ne faisait pas partie de l'accord ;
+    - à la dernière note, la note change, le curseur reste dessus et un message indique que
+      c'était la dernière (rejouer modifie de nouveau cette note) ;
+    - quand rien ne peut changer (le curseur n'est pas sur une note, un accord dépasserait G9,
+      ou LUNA refuse la modification), le curseur ne bouge pas ;
+  - choisissez le clavier, ou All keyboards (les surfaces de contrôle comme une Mackie Control
+    sont écartées, car elles pilotent déjà LUNA) ;
+  - MIDI In se met en pause tout seul pendant un enregistrement. Il est éteint à chaque
+    ouverture de l'Add On.
+- **Replier l'en-tête** : la flèche à côté du titre masque les réglages et les filtres, pour
+  qu'un panneau étroit garde sa hauteur pour la liste (seuls le titre et l'en-tête des
+  colonnes restent). L'état est mémorisé. Un badge « MIDI In » s'affiche tant que MIDI In est
+  actif.
 - **Ligne du playhead** entre les lignes. **Catch** fait défiler la liste pour garder la
   ligne visible. Un défilement ou une modification le met en pause jusqu'à ce que vous
   cliquiez de nouveau sur Catch.
@@ -208,6 +351,7 @@ sa propre fenêtre.
 | Glisser une valeur vers le haut ou le bas | La changer (Shift : plus vite, Option : plus fin) |
 | Cmd+C · Cmd+V · Cmd+D | Copier · coller au playhead · dupliquer |
 | Suppr, Retour arrière | Supprimer les lignes sélectionnées |
+| Q | Quantifier les notes sélectionnées |
 | Cmd+Z · Cmd+Shift+Z | Annuler · rétablir dans LUNA |
 
 ## Limites connues
@@ -226,6 +370,13 @@ Elles viennent de ce que LUNA et son SDK permettent à un Add On (LUNA 3.1.2, SD
 - Les valeurs de Pitch Bend, d'Aftertouch et de Program sont écrites au relâchement d'un
   glissement. LUNA ne les suit pas en direct pendant le glissement.
 - Une note sans note-off ne peut changer que de vélocité.
+- Seules les notes peuvent être mutées depuis la colonne M : le SDK de LUNA ne sait pas muter
+  les autres événements.
+- Déplacer, quantifier, ou changer la hauteur, la durée ou le canal d'une note **mutée**
+  demande deux étapes d'annulation : LUNA réécrit la note, puis elle est mutée à nouveau.
+- Avec MIDI In, LUNA joue aussi les notes (et le CC de l'encodeur) sur la piste d'instrument
+  sélectionnée, comme Logic : vous entendez ce que vous jouez, et rien n'est enregistré tant
+  que LUNA n'enregistre pas.
 - Réinstaller ou mettre à jour l'Add On remet à zéro ses réglages mémorisés : LUNA donne un
   stockage neuf à chaque installation.
 - Testé sur macOS. Pas encore testé sur Windows.

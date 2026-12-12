@@ -63,7 +63,7 @@ async function until(fn, what, ms = 3000) {
   }
 }
 const trs = () => [...$('rows').querySelectorAll('tr')];
-const table = () => trs().map((tr) => [...tr.children].map((td) => td.textContent));
+const table = () => trs().map((tr) => [...tr.children].filter((td) => !td.classList.contains("mute")).map((td) => td.textContent));
 const cell = (row, column) => trs()[row]?.querySelector(`td.${column}`);
 const selectedRows = () => trs().map((tr, i) => (tr.classList.contains('selected') ? i : -1)).filter((i) => i >= 0);
 const mouse = (el, type, opts = {}) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...opts }));
@@ -81,7 +81,7 @@ describe('MIDI List Editor: delete, and keeping the region', () => {
   it('shows the region', async () => {
     select({ selection_start: BAR, selection_stop: 3 * BAR, selection_playlists: [lane.id], selection_tracks: ['Keys'] });
     await until(() => table().length === 6, 'six rows');
-    expect(kinds()).toEqual(['Note C4', 'Control Sustain', 'Aftertouch', 'Note E4', 'Note G4', 'Pitch Bend']);
+    expect(kinds()).toEqual(['Note C4', 'Control 64', 'Aftertouch', 'Note E4', 'Note G4', 'Pitch Bend']);
   });
 
   it('Delete removes the selected note and event together, as one undo step', async () => {

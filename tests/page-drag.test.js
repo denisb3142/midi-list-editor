@@ -58,7 +58,7 @@ async function until(fn, what, { idle = true, ms = 3000 } = {}) {
   }
 }
 const trs = () => [...$('rows').querySelectorAll('tr')];
-const table = () => trs().map((tr) => [...tr.children].map((td) => td.textContent));
+const table = () => trs().map((tr) => [...tr.children].filter((td) => !td.classList.contains("mute")).map((td) => td.textContent));
 const cell = (row, column) => trs()[row]?.querySelector(`td.${column}`);
 const selectedRows = () => trs().map((tr, i) => (tr.classList.contains('selected') ? i : -1)).filter((i) => i >= 0);
 const mouse = (el, type, opts = {}) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...opts }));
@@ -95,7 +95,7 @@ describe('drag to adjust', () => {
     expect(table().map((r) => [r[0], r[1], r[3], r[4]])).toEqual([
       ['2 1 1 0', 'Note', 'C4', '100'],
       ['2 2 1 0', 'Note', 'E4', '80'],
-      ['2 3 1 0', 'Control', 'Modulation', '40'],
+      ['2 3 1 0', 'Control', '1', '40'],
     ]);
   });
 
@@ -222,10 +222,10 @@ describe('drag to adjust', () => {
     expect(table()).toEqual(before);
   });
 
-  it("shows a Control's number on hover", () => {
+  it("shows a Control's number in Num and its name in Length/Info, as Logic does", () => {
     const row = table().findIndex((r) => r[1] === 'Control');
-    expect(cell(row, 'num').textContent).toBe('Modulation');
-    expect(cell(row, 'num').title).toBe('CC 1');
+    expect(cell(row, 'num').textContent).toBe('1');
+    expect(cell(row, 'length').textContent).toBe('Modulation');
   });
 
   it('with Snap off, drags and arrows move Position and Length tick by tick', async () => {
@@ -258,7 +258,7 @@ describe('drag to adjust', () => {
     click(row, 'num'); // a Control's number
     await dragCell(row, 'num', 20);
     expect($('message').textContent).toMatch(/Num cannot be changed/);
-    expect(table()[row][3]).toBe('Modulation');
+    expect(table()[row][3]).toBe('1');
     expect(posts(req).filter((p) => p !== 'set')).toEqual([]);
   });
 });

@@ -331,8 +331,9 @@ describe('editing', () => {
     expect(logic.ccName(11)).toBe('Expression');
     expect(logic.ccName(64)).toBe('Sustain');
     expect(logic.ccName(20)).toBe('CC 20');
-    expect(logic.describeEvent({ status: 0xb3, data1: 7, data2: 90 })).toMatchObject({ num: 'Volume', numTitle: 'CC 7' });
-    expect(logic.describeEvent({ status: 0xb0, data1: 20, data2: 5 })).toMatchObject({ num: 'CC 20', numTitle: 'CC 20' });
+    // Logic's Event List: Num is the number, Length/Info the name.
+    expect(logic.describeEvent({ status: 0xb3, data1: 7, data2: 90 })).toMatchObject({ num: '7', info: 'Volume' });
+    expect(logic.describeEvent({ status: 0xb0, data1: 20, data2: 5 })).toMatchObject({ num: '20', info: 'CC 20' });
   });
 
   it('steps values with the arrow keys', async () => {
@@ -397,28 +398,28 @@ describe('other MIDI events', () => {
     const { rows } = await withEvents();
     expect(cols(rows())).toEqual([
       ['2 1 1 0', 'Program', '1', '', '5', ''],
-      ['2 1 1 0', 'Control', '1', 'Sustain', '127', ''],
+      ['2 1 1 0', 'Control', '1', '64', '127', 'Sustain'],
       ['2 1 1 0', 'Note', '1', 'C4', '100', '0 1 0 0'],
       ['2 1 1 0', 'Note', '1', 'G4', '90', '0 1 0 0'],
-      ['2 1 3 0', 'Control', '2', 'Modulation', '40', ''],
+      ['2 1 3 0', 'Control', '2', '1', '40', 'Modulation'],
       ['2 2 1 0', 'Pitch Bend', '1', '', '4096', ''], // MSB 96, LSB 0: (96 << 7) - 8192
       ['2 2 1 0', 'Note', '1', 'E4', '80', '0 1 0 0'],
       ['2 3 1 0', 'Aftertouch', '1', '', '55', ''],
       ['2 3 1 0', 'Poly AT', '1', 'C#4', '33', ''],
-      ['2 4 1 0', 'Control', '1', 'Expression', '90', ''],
+      ['2 4 1 0', 'Control', '1', '11', '90', 'Expression'],
       ['3 3 3 0', 'Note', '1', 'C5', '127', '0 0 2 0'],
     ]);
   });
 
   it('moves an event as one Move MIDI Events step, keeping its row', async () => {
     const ctx = await withEvents();
-    const mod = ctx.rows().find((r) => r.status === 'Control' && r.num === 'Modulation');
+    const mod = ctx.rows().find((r) => r.status === 'Control' && r.num === '1');
     const tx = ctx.engine.transactions.length;
     const req = ctx.engine.requests.length;
     const id = await logic.editRow(ctx.session, ctx.region, mod, logic.parseCell(ctx.session, mod, 'position', '2 4 2 0'));
     await settle(ctx);
     expect(id).toBe(mod.rowid);
-    expect(ctx.rows().find((r) => r.rowid === id)).toMatchObject({ position: '2 4 2 0', status: 'Control', num: 'Modulation', val: '40', ch: '2' });
+    expect(ctx.rows().find((r) => r.rowid === id)).toMatchObject({ position: '2 4 2 0', status: 'Control', num: '1', val: '40', ch: '2' });
     expect(ctx.engine.transactions.slice(tx)).toEqual([]);
     const posts = ctx.engine.requests.slice(req).filter((r) => r.verb === 'post');
     expect(posts.map((r) => r.path.split('/').pop())).toEqual(['move_midi_events']);
@@ -442,12 +443,12 @@ describe('other MIDI events', () => {
 
   it('changes a Control or Poly AT value with change_velocity, keeping the row', async () => {
     const ctx = await withEvents();
-    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === 'Sustain');
+    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === '64');
     const req = ctx.engine.requests.length;
     const id = await logic.editRow(ctx.session, ctx.region, sustain, logic.parseCell(ctx.session, sustain, 'val', '0'));
     await settle(ctx);
     expect(id).toBe(sustain.rowid);
-    expect(ctx.rows().find((r) => r.rowid === id)).toMatchObject({ status: 'Control', num: 'Sustain', val: '0' });
+    expect(ctx.rows().find((r) => r.rowid === id)).toMatchObject({ status: 'Control', num: '64', val: '0' });
     const posts = ctx.engine.requests.slice(req).filter((r) => r.verb === 'post');
     expect(posts.map((r) => [r.path.split('/').pop(), r.data.notes])).toEqual([['change_velocity', [{ rowid: sustain.rowid, velocity: 0 }]]]);
     const poly = ctx.rows().find((r) => r.status === 'Poly AT');
@@ -492,7 +493,7 @@ describe('other MIDI events', () => {
 
   it('refuses what LUNA cannot change on an event, sending nothing', async () => {
     const ctx = await withEvents();
-    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === 'Sustain');
+    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === '64');
     const at = ctx.rows().find((r) => r.status === 'Aftertouch');
     const prog = ctx.rows().find((r) => r.status === 'Program');
     const req = ctx.engine.requests.length;
@@ -543,7 +544,7 @@ describe('several rows at once', () => {
     const { rows } = await withEvents();
     expect([...logic.presentTypes(rows())].sort()).toEqual(['aftertouch', 'control', 'note']);
     expect(logic.visibleRows(rows(), new Set(['note', 'aftertouch'])).map((r) => r.status)).toEqual(['Control', 'Control']);
-    expect(logic.FILTERS.map((f) => f.label)).toEqual(['Notes', 'Control', 'Aftertouch', 'Poly AT', 'Pitch Bend', 'Program']);
+    expect(logic.FILTERS.map((f) => f.label)).toEqual(['Notes', 'Control', 'Aftertouch', 'Poly AT', 'Pitch Bend', 'Program', 'SysEx']);
   });
 
   it('types one Val into notes and Controls as one change_velocity post', async () => {
@@ -571,7 +572,7 @@ describe('several rows at once', () => {
 
   it('moves notes and events to one typed position as one undo step', async () => {
     const ctx = await withEvents();
-    const targets = ctx.rows().filter((r) => r.num === 'E4' || r.num === 'C5' || (r.status === 'Control' && r.num === 'Modulation'));
+    const targets = ctx.rows().filter((r) => r.num === 'E4' || r.num === 'C5' || (r.status === 'Control' && r.num === '1'));
     const tx = ctx.engine.transactions.length;
     const req = ctx.engine.requests.length;
     const ids = await logic.applyEdits(ctx.session, ctx.region, logic.planSet(ctx.session, targets, 'position', '2 3 3').edits);
@@ -581,7 +582,7 @@ describe('several rows at once', () => {
     const moved = targets.map((t) => ctx.rows().find((r) => r.rowid === ids.get(t.rowid)));
     expect(moved.map((r) => [r.position, r.status, r.num])).toEqual([
       ['2 3 3 0', 'Note', 'E4'],
-      ['2 3 3 0', 'Control', 'Modulation'],
+      ['2 3 3 0', 'Control', '1'],
       ['2 3 3 0', 'Note', 'C5'],
     ]);
   });
@@ -901,7 +902,7 @@ describe('deleting rows', () => {
 
   it('deletes one Control with one post, keeping the other Control at that tick', async () => {
     const ctx = await withEverything();
-    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === 'Sustain');
+    const sustain = ctx.rows().find((r) => r.status === 'Control' && r.num === '64');
     const req = ctx.engine.requests.length;
     const tx = ctx.engine.transactions.length;
     expect(await logic.deleteRows(ctx.session, ctx.region, [sustain])).toEqual({ deleted: 1, skipped: 0 });
@@ -910,7 +911,7 @@ describe('deleting rows', () => {
     expect(ctx.engine.transactions.slice(tx)).toEqual([]);
     const sent = ctx.mock.calls.at(-1);
     expect([sent.start, sent.stop, sent.values[0].control_id, sent.values[0].values]).toEqual([BAR + B, BAR + B, 64, []]);
-    expect(list(ctx).filter((r) => r.includes('Control'))).toEqual(['2 2 1 0 Control 1 Modulation 30']);
+    expect(list(ctx).filter((r) => r.includes('Control'))).toEqual(['2 2 1 0 Control 1 1 30']);
   });
 
   it('deletes notes and events together as one undo step, keeping what LUNA cannot delete', async () => {
@@ -932,8 +933,8 @@ describe('deleting rows', () => {
       '2 1 1 0 Note 1 G4 90',
       '2 1 3 0 Aftertouch 1  55',
       '2 1 3 0 Aftertouch 2  20',
-      '2 2 1 0 Control 1 Modulation 30',
-      '2 2 1 0 Control 1 Sustain 127',
+      '2 2 1 0 Control 1 1 30',
+      '2 2 1 0 Control 1 64 127',
       '2 4 1 0 Poly AT 1 C4 33',
       '2 4 1 0 Poly AT 1 E4 44',
       '3 3 3 0 Note 1 C5 127',
@@ -1058,7 +1059,7 @@ describe('creating, copying and duplicating rows', () => {
     const added = ids.map((id) => ctx.rows().find((r) => r.rowid === id));
     expect(cols(added)).toEqual([
       ['2 4 1 0', 'Note', '1', 'C3', '100', '0 0 1 0'],
-      ['2 4 1 0', 'Control', '1', 'Sustain', '127', ''],
+      ['2 4 1 0', 'Control', '1', '64', '127', 'Sustain'],
       ['2 4 1 0', 'Pitch Bend', '1', '', '0', ''],
       ['2 4 1 0', 'Aftertouch', '1', '', '64', ''],
       ['2 4 1 0', 'Program', '1', '', '0', ''],
@@ -1097,9 +1098,10 @@ describe('advanced filters', () => {
   const note = (pitch, velocity, extra = {}) => ({ kind: 'note', type: 'note', tick: 0, channel: 0, pitch, velocity, ...extra });
 
   it('stores safe values and counts what is on', () => {
-    expect(logic.normalizeAdvanced({ cc: 300, channel: 3, noteFrom: 'C3', bogus: 1, locators: 'yes' })).toEqual({ ...logic.DEFAULT_ADVANCED, channel: 3, noteFrom: 'C3' });
+    // A single number is how 1.0.1 stored its one choice: it becomes a list of one.
+    expect(logic.normalizeAdvanced({ cc: 300, channel: 3, noteFrom: 'C3', bogus: 1, locators: 'yes' })).toEqual({ ...logic.DEFAULT_ADVANCED, channel: [3], noteFrom: 'C3' });
     const c = logic.compileAdvanced({ cc: 64, noteFrom: 'C3', noteTo: 'zz', valFrom: '10' });
-    expect(c).toMatchObject({ cc: 64, noteLo: 48, noteHi: null, valLo: 10, count: 3 });
+    expect(c).toMatchObject({ cc: [64], noteLo: 48, noteHi: null, valLo: 10, count: 3 });
     expect(Object.keys(c.errors)).toEqual(['noteTo']);
     expect(logic.compileAdvanced(logic.DEFAULT_ADVANCED).count).toBe(0);
   });
@@ -1125,10 +1127,178 @@ describe('advanced filters', () => {
     expect(logic.filterRows(all, new Set(['note']), logic.compileAdvanced({ cc: 64 }))).toEqual([sustain, bend, sysex]);
   });
 
+  it('chooses several CCs and channels, All and None', () => {
+    expect(logic.normalizeChoice([64, 1, 64, 300, -1, 'x'], 127)).toEqual([1, 64]);
+    expect(logic.normalizeChoice([], 15)).toEqual([]); // None
+    expect(logic.normalizeChoice(null, 15)).toBeNull(); // All
+    expect(logic.normalizeChoice(Array.from({ length: 16 }, (_, i) => i), 15)).toBeNull(); // every channel is All
+    expect(logic.choiceLabel('CC', null)).toBe('CC');
+    expect(logic.choiceLabel('CC', [1, 64])).toBe('CC (2)');
+    expect(logic.choiceLabel('Channel', [])).toBe('Channel (0)');
+    const sustain = row({ type: 'control', data1: 64, value: 127 });
+    const mod = row({ type: 'control', data1: 1, value: 20 });
+    const vol = row({ type: 'control', data1: 7, value: 90, channel: 2 });
+    const bend = row({ type: 'pitchbend', value: -300, channel: 1 });
+    const c3 = note(48, 100);
+    const all = [sustain, mod, vol, bend, c3];
+    const only = (adv) => logic.filterRows(all, new Set(), logic.compileAdvanced(adv));
+    expect(only({ cc: [1, 64] })).toEqual([sustain, mod, bend, c3]); // Modulation + Sustain
+    expect(only({ cc: [] })).toEqual([bend, c3]); // None: no Control row
+    expect(only({ channel: [1, 2] })).toEqual([vol, bend]);
+    expect(only({ channel: [] })).toEqual([]);
+    expect(logic.compileAdvanced({ cc: [], channel: [0] }).count).toBe(2);
+  });
+
   it('lists every CC with its name for the menu', () => {
     const opts = logic.ccOptions();
     expect(opts).toHaveLength(128);
     expect(opts[64]).toEqual({ value: 64, label: '64 Sustain' });
     expect(opts[20]).toEqual({ value: 20, label: '20' });
+  });
+});
+
+describe('MIDI In logic', () => {
+  const device = (name, type = 'normal', { physical = true, input = true } = {}) => ({
+    name: { value: name },
+    midiDeviceType: { value: type },
+    isPhysical: physical,
+    inputPort: input ? {} : undefined,
+  });
+  const devices = [
+    device('All', null, { physical: false }),
+    device('None', null, { physical: false }),
+    device('MCU Pro USB v3.0 Port 1', 'mcu'),
+    device('ESI-M8U Port 1'),
+    device('Out only', 'normal', { input: false }),
+  ];
+
+  it('lists keyboards only: no control surface, no All/None, no output-only device', () => {
+    expect(logic.keyboardDevices(devices).map((d) => d.name.value)).toEqual(['ESI-M8U Port 1']);
+    expect(logic.midiInputChoices(devices).map((c) => c.value)).toEqual([logic.ALL_KEYBOARDS, 'ESI-M8U Port 1']);
+    expect(logic.midiInputTargets(devices, logic.ALL_KEYBOARDS).map((d) => d.name.value)).toEqual(['ESI-M8U Port 1']);
+    expect(logic.midiInputTargets(devices, 'ESI-M8U Port 1')).toHaveLength(1);
+    expect(logic.midiInputTargets(devices, 'Unplugged keyboard')).toEqual([]);
+  });
+
+  it('pauses while LUNA records', () => {
+    expect(logic.midiInPaused({ recording: true })).toBe('recording');
+    expect(logic.midiInPaused({ recording: false })).toBeNull();
+  });
+
+  it('keeps the lowest note of a chord played together', () => {
+    expect(logic.chordNote([])).toBeNull();
+    expect(logic.chordNote([{ note: 64, velocity: 90, time: 0 }, { note: 60, velocity: 80, time: 12 }, { note: 67, velocity: 70, time: 30 }])).toEqual({ note: 60, velocity: 80, time: 12 });
+    // A note well after the first is not part of the chord.
+    expect(logic.chordNote([{ note: 64, velocity: 90, time: 0 }, { note: 40, velocity: 80, time: 200 }]).note).toBe(64);
+  });
+
+  it('turns a played note into pitch and velocity edits, the chord kept', async () => {
+    const { rows } = await selectedKeys();
+    const [c4, g4] = rows().filter((r) => r.num === 'C4' || r.num === 'G4');
+    // One note: the played pitch and velocity.
+    expect(logic.noteInEdits(c4, [c4], 62, 90).edits.map((e) => e.change)).toEqual([{ pitch: 62, velocity: 90 }]);
+    // Several: the cursor note takes the played pitch, the others move by the same interval.
+    expect(logic.noteInEdits(c4, [c4, g4], 62, 90).edits.map((e) => [e.row.num, e.change])).toEqual([
+      ['C4', { pitch: 62, velocity: 90 }],
+      ['G4', { pitch: 69, velocity: 90 }],
+    ]);
+    // The same pitch: the velocity alone (an in-place Change Velocities in LUNA).
+    expect(logic.noteInEdits(c4, [c4], 60, 33).edits.map((e) => e.change)).toEqual([{ velocity: 33 }]);
+    expect(logic.noteInEdits(c4, [c4], 60, 100).edits).toEqual([]); // nothing changes
+    expect(logic.noteInEdits(c4, [c4], 60, 0).edits.map((e) => e.change)).toEqual([{ velocity: 1 }]);
+    expect(() => logic.noteInEdits(c4, [c4, g4], 127, 90)).toThrow(/G4 would go past G9/); // +67 takes G4 to 134
+    expect(() => logic.noteInEdits(undefined, [], 60, 90)).toThrow(/cursor on a note/);
+  });
+
+  it('maps an encoder to a value, or to steps', async () => {
+    const { rows } = await selectedKeys();
+    const c4 = rows().find((r) => r.num === 'C4'); // velocity 100
+    expect(logic.encoderValue(c4, 'val', 0)).toBe(1); // a velocity stays at least 1
+    expect(logic.encoderValue(c4, 'num', 72)).toBe(72);
+    const bend = { kind: 'event', type: 'pitchbend', value: 0 };
+    expect(logic.encoderValue(bend, 'val', 0)).toBe(-8192);
+    expect(logic.encoderValue(bend, 'val', 127)).toBe(8191);
+    // Absolute: the amount that brings the cursor row to the CC value.
+    expect(logic.encoderAmount(c4, 'val', 64, { previous: null, amount: 0, unit: 1 })).toBe(-36);
+    expect(logic.encoderAmount(c4, 'num', 62, { previous: null, amount: 0, unit: 1 })).toBe(2);
+    // Steps: the first message is the reference, then each CC step is one unit.
+    expect(logic.encoderAmount(c4, 'position', 60, { previous: null, amount: 0, unit: 5 })).toBe(0);
+    expect(logic.encoderAmount(c4, 'position', 63, { previous: 60, amount: 0, unit: 5 })).toBe(15);
+    expect(logic.encoderAmount(c4, 'ch', 59, { previous: 60, amount: 1, unit: 1 })).toBe(0);
+  });
+});
+
+describe('Logic look: dots, Length/Info, SysEx filter', () => {
+  it('shows positions and lengths with dots on demand, and reads them back', async () => {
+    const { session } = await connected();
+    const tl = session.musical.timeline;
+    const t = BAR + B + B / 4 + 7 * DT;
+    expect(logic.formatPosition(tl, t, 'sixteenthsDots')).toBe('2. 2. 2. 7');
+    expect(logic.formatPosition(tl, t, 'ticksDots')).toBe('2. 2. 247');
+    expect(logic.formatLength(tl, 0, B + B / 4, 'sixteenthsDots')).toBe('0. 1. 1. 0');
+    expect(logic.parsePosition(tl, '2. 2. 2. 7', 'sixteenthsDots')).toBe(t);
+    expect(logic.parsePosition(tl, '2. 2. 247', 'ticksDots')).toBe(t);
+    expect(logic.parseLength(tl, 0, '0. 1. 1. 0', 'sixteenthsDots')).toBe(B + B / 4);
+    expect(logic.formatPosition(tl, t)).toBe('2 2 2 7'); // the plain display is unchanged
+  });
+
+  it("puts a Control's number in Num and its name in Length/Info", () => {
+    expect(logic.describeEvent({ status: 0xb0, data1: 64, data2: 127 })).toMatchObject({ num: '64', info: 'Sustain' });
+    expect(logic.FILTERS.at(-1)).toEqual({ type: 'sysex', label: 'SysEx' });
+  });
+});
+
+describe('Quantize', () => {
+  async function offGrid() {
+    const ctx = await selectedKeys();
+    const n = ctx.region.clip.midi.notes.items;
+    // Move two notes off the grid: C4 by +17 display ticks, E4 by -40.
+    await logic.applyEdits(ctx.session, ctx.region, [
+      { row: ctx.rows().find((r) => r.num === 'C4'), change: { tick: BAR + 17 * DT } },
+      { row: ctx.rows().find((r) => r.num === 'E4'), change: { tick: BAR + B - 40 * DT } },
+    ]);
+    await settle(ctx);
+    expect(n.length).toBe(4);
+    return ctx;
+  }
+
+  it('lists straight values and triplets', () => {
+    expect(logic.QUANTIZE.map((q) => q.label)).toEqual(['Off', '1/4', '1/8', '1/16', '1/32', '1/64', '1/4 triplet', '1/8 triplet', '1/16 triplet', '1/32 triplet']);
+    expect(logic.quantizeTicks('16')).toBe(Luna.WHOLE_NOTE / 16);
+    expect(logic.quantizeTicks('12')).toBe(Luna.WHOLE_NOTE / 12); // 1/8 triplet
+    expect(logic.quantizeTicks('off')).toBeNull();
+  });
+
+  it('snaps note starts to the nearest grid line, keeps lengths, one undo step', async () => {
+    const ctx = await offGrid();
+    const notes = ctx.rows().filter((r) => r.kind === 'note');
+    const plan = logic.quantizeEdits(ctx.session, ctx.region, notes, '16');
+    expect(plan.edits.map((e) => [e.row.num, e.change.tick])).toEqual([
+      ['C4', BAR], // +17 ticks: back to the downbeat
+      ['E4', BAR + B], // -40 ticks: on to the beat
+    ]);
+    const tx = ctx.engine.transactions.length;
+    await logic.applyEdits(ctx.session, ctx.region, plan.edits);
+    await settle(ctx);
+    expect(ctx.engine.transactions.slice(tx)).toEqual(['begin', 'commit']);
+    expect(ctx.rows().filter((r) => r.kind === 'note').map((r) => [r.num, r.position, r.length])).toEqual([
+      ['C4', '2 1 1 0', '0 1 0 0'],
+      ['G4', '2 1 1 0', '0 1 0 0'],
+      ['E4', '2 2 1 0', '0 1 0 0'],
+      ['C5', '3 3 3 0', '0 0 2 0'],
+    ]);
+    // Already on the grid: nothing to do.
+    expect(logic.quantizeEdits(ctx.session, ctx.region, ctx.rows(), '16').edits).toEqual([]);
+  });
+
+  it('quantizes to triplets and leaves events alone', async () => {
+    const ctx = await offGrid();
+    await ctx.keysMidi.addMidi([{ tick: 13 * DT, status: 0xb0, data1: 1, data2: 30 }]);
+    await settle(ctx);
+    const plan = logic.quantizeEdits(ctx.session, ctx.region, ctx.rows(), '12'); // 1/8 triplet = 320 ticks
+    expect(plan.skipped).toBe(1); // the Control
+    const e4 = plan.edits.find((e) => e.row.num === 'E4');
+    expect(e4.change.tick).toBe(BAR + 960 * DT); // 920 ticks is nearest 960 (a beat = 3 triplet eighths)
+    expect(() => logic.quantizeEdits(ctx.session, ctx.region, ctx.rows(), 'off')).toThrow(/Quantize menu/);
   });
 });

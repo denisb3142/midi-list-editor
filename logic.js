@@ -25,8 +25,9 @@ const D = () => Luna.TICKS_PER_DISPLAY_TICK;
 
 function positiveInts(text, what, display = 'sixteenths') {
   const parts = String(text).trim().split(/[\s.:|,]+/).filter(Boolean);
-  const max = display === 'ticks' ? 3 : 4;
-  const form = display === 'ticks' ? 'bar beat tick' : 'bar beat 1/16 tick';
+  const ticks = AddOnLogic.isTicksDisplay(display);
+  const max = ticks ? 3 : 4;
+  const form = ticks ? 'bar beat tick' : 'bar beat 1/16 tick';
   if (!parts.length || parts.length > max) throw new EditError(`${what}: enter up to ${max} numbers (${form})`);
   return parts.map((p) => {
     if (!/^\d+$/.test(p)) throw new EditError(`${what}: "${p}" is not a whole number`);
@@ -205,7 +206,19 @@ const AddOnLogic = {
   DISPLAYS: [
     { value: 'sixteenths', label: 'Bar Beat 1/16 Tick' },
     { value: 'ticks', label: 'Bar Beat Tick' },
+    { value: 'sixteenthsDots', label: '1. 1. 1. 1 (with dots)' },
+    { value: 'ticksDots', label: '1. 1. 1 (with dots)' },
   ],
+
+  /** The displays that count bar, beat and tick (no 1/16 field). */
+  isTicksDisplay(display) {
+    return display === 'ticks' || display === 'ticksDots';
+  },
+
+  /** Fields joined as the display shows them: "2 1 2 228", or "2. 1. 2. 228" with dots (Logic's look). */
+  joinFields(fields, display) {
+    return fields.join(display === 'sixteenthsDots' || display === 'ticksDots' ? '. ' : ' ');
+  },
   DEFAULT_DISPLAY: 'sixteenths',
 
   /** Engine ticks of the sixteenth the "bar beat 1/16 tick" format counts in. */
@@ -215,15 +228,15 @@ const AddOnLogic = {
   formatPosition(timeline, tick, display = AddOnLogic.DEFAULT_DISPLAY) {
     const bb = timeline.barBeat(tick);
     if (!bb) return '';
-    if (display === 'ticks') return `${bb.bar} ${bb.beat} ${Math.floor(bb.tick / D())}`;
+    if (AddOnLogic.isTicksDisplay(display)) return AddOnLogic.joinFields([bb.bar, bb.beat, Math.floor(bb.tick / D())], display);
     const s16 = AddOnLogic.SIXTEENTH();
     const div = Math.floor(bb.tick / s16);
-    return `${bb.bar} ${bb.beat} ${div + 1} ${Math.floor((bb.tick - div * s16) / D())}`;
+    return AddOnLogic.joinFields([bb.bar, bb.beat, div + 1, Math.floor((bb.tick - div * s16) / D())], display);
   },
 
   /** "2 1 2 228" ("2 1 468" in the 'ticks' display; fewer fields: "10", "10 3") → absolute engine tick. */
   parsePosition(timeline, text, display = AddOnLogic.DEFAULT_DISPLAY) {
-    const ticksOnly = display === 'ticks';
+    const ticksOnly = AddOnLogic.isTicksDisplay(display);
     const parts = positiveInts(text, 'Position', display);
     const [bar, beat = 1] = parts;
     const div = ticksOnly ? 1 : parts[2] ?? 1;
@@ -241,19 +254,20 @@ const AddOnLogic = {
     rest -= bars * barTicks;
     const beats = Math.floor(rest / beatTicks);
     rest -= beats * beatTicks;
-    if (display === 'ticks') return `${bars} ${beats} ${Math.round(rest / D())}`;
+    if (AddOnLogic.isTicksDisplay(display)) return AddOnLogic.joinFields([bars, beats, Math.round(rest / D())], display);
     const s16 = AddOnLogic.SIXTEENTH();
     const divs = Math.floor(rest / s16);
     rest -= divs * s16;
-    return `${bars} ${beats} ${divs} ${Math.round(rest / D())}`;
+    return AddOnLogic.joinFields([bars, beats, divs, Math.round(rest / D())], display);
   },
 
   /** "0 1 0 0" ("0 1 0" in the 'ticks' display; missing trailing fields are 0) → engine ticks. */
   parseLength(timeline, startTick, text, display = AddOnLogic.DEFAULT_DISPLAY) {
     const parts = positiveInts(text, 'Length', display);
     const [bars, beats = 0] = parts;
-    const divs = display === 'ticks' ? 0 : parts[2] ?? 0;
-    const t = (display === 'ticks' ? parts[2] : parts[3]) ?? 0;
+    const ticksOnly = AddOnLogic.isTicksDisplay(display);
+    const divs = ticksOnly ? 0 : parts[2] ?? 0;
+    const t = (ticksOnly ? parts[2] : parts[3]) ?? 0;
     const { barTicks, beatTicks } = AddOnLogic.meterAt(timeline, startTick);
     const ticks = bars * barTicks + beats * beatTicks + divs * AddOnLogic.SIXTEENTH() + t * D();
     if (ticks < D()) throw new EditError('Length: must be at least 1 tick');
@@ -348,7 +362,8 @@ const AddOnLogic = {
     if (row.status === 0xf0 || row.sysex) return { type: 'sysex', status: 'SysEx', num: '', val: `${row.sysex?.length ?? 0} bytes`, order: 0 };
     switch (type) {
       case 0xc0: return { type: 'program', status: 'Program', num: '', val: String(row.data1), order: 1 };
-      case 0xb0: return { type: 'control', status: 'Control', num: AddOnLogic.ccName(row.data1), numTitle: `CC ${row.data1}`, val: String(row.data2), order: 2 };
+      // Logic's Event List: Num is the controller number, Length/Info its name.
+      case 0xb0: return { type: 'control', status: 'Control', num: String(row.data1), info: AddOnLogic.ccName(row.data1), val: String(row.data2), order: 2 };
       case 0xe0: {
         const v = AddOnLogic.pitchBendValue(row.data1, row.data2);
         return { type: 'pitchbend', status: 'Pitch Bend', num: '', val: String(v), valTitle: `LSB ${row.data1} · MSB ${row.data2}`, order: 3 };
@@ -430,7 +445,7 @@ const AddOnLogic = {
         // Bend's two bytes.
         titles: { ...(shown.numTitle ? { num: shown.numTitle } : {}), ...(shown.valTitle ? { val: shown.valTitle } : {}) },
         val: shown.val,
-        length: '',
+        length: shown.info ?? '',
         editable: AddOnLogic.EVENT_EDITABLE[shown.type],
       });
     }
@@ -496,8 +511,8 @@ const AddOnLogic = {
 
   /** The two ways the last column reads. */
   LENGTH_MODES: [
-    { value: 'length', label: 'Length' },
-    { value: 'end', label: 'End' },
+    { value: 'length', label: 'Length/Info' },
+    { value: 'end', label: 'End/Info' },
   ],
 
   /**
@@ -1144,6 +1159,173 @@ const AddOnLogic = {
     };
   },
 
+  // ---- Quantize (Logic's Event List: a Quantize menu and a Q button) -------------------------
+
+  /** The Quantize menu: Off, straight values, then triplets (a note value split in three). */
+  QUANTIZE: [
+    { value: 'off', label: 'Off' },
+    { value: '4', label: '1/4' },
+    { value: '8', label: '1/8' },
+    { value: '16', label: '1/16' },
+    { value: '32', label: '1/32' },
+    { value: '64', label: '1/64' },
+    { value: '6', label: '1/4 triplet' },
+    { value: '12', label: '1/8 triplet' },
+    { value: '24', label: '1/16 triplet' },
+    { value: '48', label: '1/32 triplet' },
+  ],
+  DEFAULT_QUANTIZE: '16',
+
+  /** The grid step of a Quantize value in engine ticks (`WHOLE_NOTE / n`), or null for Off. */
+  quantizeTicks(value) {
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? Luna.WHOLE_NOTE / n : null;
+  },
+
+  /**
+   * The edits that quantize `rows`: each note's start moves to the nearest grid line, counted
+   * from the start of its bar (so a change of time signature restarts the grid), and keeps its
+   * length, as Logic's Q does. Events and notes already on the grid are left alone; a note the
+   * grid would push out of the region is kept where it is (counted in `outside`).
+   * Resolves nothing: give the edits to applyEdits (one undo entry).
+   */
+  quantizeEdits(session, region, rows, value) {
+    const step = AddOnLogic.quantizeTicks(value);
+    if (!step) throw new EditError('Quantize: choose a value in the Quantize menu first');
+    const timeline = session.musical.timeline;
+    const from = region.segment.start.value;
+    const to = region.segment.stop.value;
+    const notes = rows.filter((r) => r.kind === 'note');
+    const edits = [];
+    let outside = 0;
+    for (const r of notes) {
+      const { barStart } = AddOnLogic.meterAt(timeline, r.tick);
+      const tick = barStart + Math.round((r.tick - barStart) / step) * step;
+      if (tick === r.tick) continue;
+      if (tick < from || tick >= to) {
+        outside++;
+        continue;
+      }
+      edits.push({ row: r, change: { tick } });
+    }
+    return { edits, skipped: rows.length - notes.length, outside, notes: notes.length };
+  },
+
+  // ---- MIDI In (Logic's Event List: play a note or turn an encoder to edit) ------------------
+  //
+  // The page hears MIDI keyboards through Luna.MidiInput (LUNA's `midi_events` taps, fact 125):
+  // no Web MIDI, nothing recorded. Measured on LUNA 3.1.2 (2026-12-12): notes, velocity, CC,
+  // aftertouch and pitch bend all arrive; LUNA also plays the notes on the selected instrument
+  // track, as Logic does, and that is accepted.
+
+  /** The input choice that listens to every keyboard (control surfaces left out). */
+  ALL_KEYBOARDS: 'keyboards',
+
+  /** Note-ons closer than this (LUNA's MIDI clock, ms) are one chord: its lowest note counts. */
+  CHORD_MS: 40,
+
+  /** An encoder turn ends after this long without a message from it: one undo entry per turn. */
+  ENCODER_IDLE_MS: 400,
+
+  /**
+   * The devices MIDI In can listen to: real devices with a MIDI in that are plain MIDI devices.
+   * A control surface (`midi_device_type` other than `normal`, such as `mcu`) already drives
+   * LUNA, so its faders and encoders would edit the list too: it is left out.
+   */
+  keyboardDevices(devices) {
+    return devices.filter((d) => d.isPhysical && d.inputPort && d.midiDeviceType.value === 'normal');
+  },
+
+  /** The input menu: "All keyboards", then each keyboard by name (names survive a LUNA restart). */
+  midiInputChoices(devices) {
+    return [
+      { value: AddOnLogic.ALL_KEYBOARDS, label: 'All keyboards' },
+      ...AddOnLogic.keyboardDevices(devices).map((d) => ({ value: d.name.value, label: d.name.value })),
+    ];
+  },
+
+  /**
+   * The devices to listen to for a saved choice: every keyboard, or the one with that name.
+   * Empty when that device is not connected now.
+   */
+  midiInputTargets(devices, choice) {
+    const keyboards = AddOnLogic.keyboardDevices(devices);
+    if (choice === AddOnLogic.ALL_KEYBOARDS) return keyboards;
+    return keyboards.filter((d) => d.name.value === choice);
+  },
+
+  /** MIDI In listens only while a region is shown and LUNA is not recording. */
+  midiInPaused({ recording }) {
+    return recording ? 'recording' : null;
+  },
+
+  /**
+   * Of the note-ons played together (within CHORD_MS of the first), the one that counts: the
+   * lowest. `notes` are { note, velocity, time }.
+   */
+  chordNote(notes) {
+    if (!notes.length) return null;
+    const first = Math.min(...notes.map((n) => n.time));
+    const together = notes.filter((n) => n.time - first <= AddOnLogic.CHORD_MS);
+    return together.reduce((low, n) => (n.note < low.note ? n : low));
+  },
+
+  /**
+   * The edits a played note makes: the note under the cursor takes the played pitch, every other
+   * target note moves by the same interval (a chord keeps its shape), and all take the played
+   * velocity. Refused, with nothing to send, when the cursor is not on a note or when the move
+   * would take a note past 0..127.
+   */
+  noteInEdits(cursorRow, targets, note, velocity) {
+    if (!cursorRow || cursorRow.kind !== 'note') {
+      throw new EditError('MIDI In: put the cursor on a note to change it by playing');
+    }
+    const notes = targets.filter((r) => r.kind === 'note');
+    if (!notes.some((r) => r.rowid === cursorRow.rowid)) notes.unshift(cursorRow);
+    const interval = note - cursorRow.pitch;
+    const vel = Math.max(1, Math.min(127, velocity));
+    for (const r of notes) {
+      const p = r.pitch + interval;
+      if (p < 0 || p > 127) throw new EditError(`MIDI In: ${AddOnLogic.noteName(r.pitch)} would go past ${p < 0 ? 'C-1' : 'G9'}`);
+    }
+    // The pitch only when it changes: a velocity alone stays LUNA's in-place Change Velocities.
+    const edits = notes
+      .map((r) => ({ row: r, change: interval ? { pitch: r.pitch + interval, velocity: vel } : { velocity: vel } }))
+      .filter((e) => interval || e.change.velocity !== e.row.velocity);
+    return { edits, skipped: targets.filter((r) => r.kind !== 'note').length };
+  },
+
+  /** Columns an encoder sets to its value; the others (Position, Length, Ch) it steps. */
+  ENCODER_ABSOLUTE: new Set(['val', 'num']),
+
+  /**
+   * For an absolute column, the value a CC sets on `row`: Num takes it as a note number, Val as
+   * the value in the row's own range (a Pitch Bend's -8192..8191 is spread over 0..127; a
+   * velocity stays at least 1).
+   */
+  encoderValue(row, column, cc) {
+    if (column === 'num') return Math.max(0, Math.min(127, cc));
+    const [lo, hi] = AddOnLogic.valueRange(row);
+    if (hi - lo <= 127) return Math.max(lo, Math.min(hi, cc));
+    return Math.round(lo + (cc / 127) * (hi - lo));
+  },
+
+  /**
+   * The drag amount an encoder asks for, from the cursor row as it was when the turn began:
+   * - Val / Num: the CC value becomes the cursor row's value; every target moves by the same
+   *   amount (the drag rules then clamp each row, or the group for Num);
+   * - Position / Length / Ch: each CC step (the change since the last message) is one step of
+   *   the column, as an arrow key.
+   */
+  encoderAmount(cursorRow, column, cc, { previous, amount, unit }) {
+    if (AddOnLogic.ENCODER_ABSOLUTE.has(column)) {
+      const now = column === 'num' ? cursorRow.pitch : cursorRow.kind === 'note' ? cursorRow.velocity : cursorRow.value;
+      return AddOnLogic.encoderValue(cursorRow, column, cc) - now;
+    }
+    if (previous === null || previous === undefined) return amount; // the first message only sets the reference
+    return amount + (cc - previous) * unit;
+  },
+
   /**
    * True when LUNA's selection is a real range that names no MIDI region: the user selected
    * something else, so the list should let its region go. A point, an empty or inverted range
@@ -1350,12 +1532,31 @@ const AddOnLogic = {
   /** The "More filters" settings as the page stores them: empty strings and nulls filter nothing. */
   DEFAULT_ADVANCED: { cc: null, channel: null, noteFrom: '', noteTo: '', valFrom: '', valTo: '', locators: false },
 
+  /**
+   * A multiple choice (the CC and channel filters) made safe: `null` is All (no filter), `[]` is
+   * None, otherwise the chosen values, sorted, each once. A single number is how 1.0.1 stored
+   * its one choice: it becomes a list of one. Every value chosen is All again.
+   */
+  normalizeChoice(v, max) {
+    const ok = (n) => Number.isInteger(n) && n >= 0 && n <= max;
+    let list;
+    if (ok(v)) list = [v];
+    else if (Array.isArray(v)) list = [...new Set(v.filter(ok))].sort((a, b) => a - b);
+    else return null;
+    return list.length === max + 1 ? null : list;
+  },
+
+  /** The closed menu of a multiple choice: "CC" for All, "CC (2)" for two values, "CC (0)" for None. */
+  choiceLabel(name, list) {
+    return list === null ? name : `${name} (${list.length})`;
+  },
+
   /** Stored advanced filters, made safe: unknown keys dropped, bad values reset. */
   normalizeAdvanced(v) {
     const out = { ...AddOnLogic.DEFAULT_ADVANCED };
     if (!v || typeof v !== 'object') return out;
-    if (Number.isInteger(v.cc) && v.cc >= 0 && v.cc <= 127) out.cc = v.cc;
-    if (Number.isInteger(v.channel) && v.channel >= 0 && v.channel <= 15) out.channel = v.channel;
+    out.cc = AddOnLogic.normalizeChoice(v.cc, 127);
+    out.channel = AddOnLogic.normalizeChoice(v.channel, 15);
     for (const k of ['noteFrom', 'noteTo', 'valFrom', 'valTo']) if (typeof v[k] === 'string') out[k] = v[k];
     out.locators = v.locators === true;
     return out;
@@ -1398,8 +1599,9 @@ const AddOnLogic = {
 
   /**
    * Whether `row` passes the advanced filters (compiled). They combine (all must pass):
-   * - CC number: Control rows of other numbers are hidden (other types are not Control: kept);
-   * - channel: rows on other channels are hidden, and SysEx (no channel);
+   * - CC numbers: Control rows of numbers not chosen are hidden (other types are not Control:
+   *   kept); None hides every Control row;
+   * - channels: rows on channels not chosen are hidden, and SysEx (no channel); None hides all;
    * - note range: notes and Poly AT outside it are hidden (other rows have no note: kept);
    * - Val range: rows whose Val is outside it are hidden, and SysEx (no value); a note's Val is
    *   its velocity, a Pitch Bend's its -8192..8191 value;
@@ -1407,8 +1609,8 @@ const AddOnLogic = {
    */
   passesAdvanced(row, c, locators) {
     if (!c) return true;
-    if (c.cc !== null && row.type === 'control' && row.data1 !== c.cc) return false;
-    if (c.channel !== null && (row.type === 'sysex' || row.channel !== c.channel)) return false;
+    if (c.cc !== null && row.type === 'control' && !c.cc.includes(row.data1)) return false;
+    if (c.channel !== null && (row.type === 'sysex' || !c.channel.includes(row.channel))) return false;
     const pitch = row.kind === 'note' ? row.pitch : row.type === 'polyat' ? row.data1 : null;
     if (pitch !== null && ((c.noteLo !== null && pitch < c.noteLo) || (c.noteHi !== null && pitch > c.noteHi))) return false;
     if (c.valLo !== null || c.valHi !== null) {
@@ -1443,6 +1645,7 @@ const AddOnLogic = {
     { type: 'polyat', label: 'Poly AT' },
     { type: 'pitchbend', label: 'Pitch Bend' },
     { type: 'program', label: 'Program' },
+    { type: 'sysex', label: 'SysEx' },
   ],
 
   /**

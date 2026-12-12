@@ -57,7 +57,7 @@ async function until(fn, what, ms = 3000) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}; table: ${JSON.stringify(table())}`);
   }
 }
-const table = () => [...$('rows').querySelectorAll('tr')].map((tr) => [...tr.children].map((td) => td.textContent));
+const table = () => [...$('rows').querySelectorAll('tr')].map((tr) => [...tr.children].filter((td) => !td.classList.contains("mute")).map((td) => td.textContent));
 const kinds = () => table().map((r) => `${r[0]} ${r[1]} ${r[3]}`);
 const trs = () => [...$('rows').querySelectorAll('tr')];
 const cell = (row, column) => trs()[row]?.querySelector(`td.${column}`);
@@ -78,6 +78,27 @@ const setInput = (el, value) => {
   el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
 };
+/** A multiple-choice menu (More filters): open it, press All / None, tick values, read its label. */
+const multi = (id) => {
+  const root = $(id);
+  const open = () => {
+    if (root.querySelector('.multi-pop').hidden) root.querySelector('.multi-btn').click();
+  };
+  return {
+    label: () => root.querySelector('.multi-btn').textContent,
+    isOpen: () => !root.querySelector('.multi-pop').hidden,
+    open,
+    all: () => (open(), [...root.querySelectorAll('.multi-actions button')].find((b) => b.textContent === 'All').click()),
+    none: () => (open(), [...root.querySelectorAll('.multi-actions button')].find((b) => b.textContent === 'None').click()),
+    box: (value) => root.querySelector(`.multi-list input[value="${value}"]`),
+    tick: (value, on = true) => {
+      open();
+      const box = root.querySelector(`.multi-list input[value="${value}"]`);
+      box.checked = on;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+  };
+};
 const choose = (el, value) => {
   el.value = value;
   el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -94,7 +115,7 @@ async function showRegion(rows = 3) {
 describe('velocity bar and Length / End', () => {
   it('draws a bar behind each note velocity, as long as the velocity', async () => {
     await showRegion();
-    expect(kinds()).toEqual(['2 1 1 0 Note C4', '2 1 3 0 Control Modulation', '2 2 1 0 Note E4']);
+    expect(kinds()).toEqual(['2 1 1 0 Note C4', '2 1 3 0 Control 1', '2 2 1 0 Note E4']);
     expect(cell(0, 'val').classList.contains('velocity')).toBe(true);
     expect(cell(0, 'val').style.getPropertyValue('--vel')).toBe('100%');
     expect(cell(2, 'val').style.getPropertyValue('--vel')).toBe('50.4%');
@@ -103,10 +124,10 @@ describe('velocity bar and Length / End', () => {
 
   it('shows the note end instead of its length on demand, and remembers it', async () => {
     const th = () => document.querySelector('thead th.length').firstChild.textContent;
-    expect(th()).toBe('Length');
+    expect(th()).toBe('Length/Info');
     expect(cell(0, 'length').textContent).toBe('0 1 0 0');
     choose($('lengthMode'), 'end');
-    expect(th()).toBe('End');
+    expect(th()).toBe('End/Info');
     expect(cell(0, 'length').textContent).toBe('2 2 1 0');
     expect(JSON.parse(localStorage.getItem(KEY('lengthMode')))).toBe('end');
     // Typed in End mode: an end position.
@@ -123,7 +144,7 @@ describe('velocity bar and Length / End', () => {
 
 describe('Tab between values', () => {
   it('commits and opens the next value; Shift+Tab the previous one; on to the next row at the end', async () => {
-    const c4 = trs().findIndex((tr) => tr.children[3].textContent === 'C4');
+    const c4 = trs().findIndex((tr) => tr.children[4].textContent === 'C4');
     expect(c4).toBe(0);
     click(c4, 'num');
     mouse(cell(c4, 'num'), 'dblclick');
@@ -194,7 +215,7 @@ describe('the + menu', () => {
     expect($('addMenu').hidden).toBe(true);
     await until(() => table().length === 5, 'the Volume');
     expect(posts(req).filter((p) => p === 'add_midi')).toHaveLength(1);
-    const vol = table().find((r) => r[3] === 'Volume');
+    const vol = table().find((r) => r[5] === 'Volume');
     expect([vol[0], vol[4]]).toEqual(['2 4 1 0', '100']);
   });
 
@@ -213,13 +234,13 @@ describe('the + menu', () => {
     input.value = '20';
     key(input, 'Enter');
     await until(() => table().length === 6, 'CC 20');
-    const cc20 = table().find((r) => r[3] === 'CC 20');
+    const cc20 = table().find((r) => r[5] === 'CC 20');
     expect(cc20[4]).toBe('0');
     // Clean up for the next tests: delete it and the Volume (two rows at 2 4 1 0, selected one by one).
     for (const name of ['CC 20', 'Volume']) {
-      click(trs().findIndex((tr) => tr.children[3].textContent === name));
+      click(trs().findIndex((tr) => tr.querySelector('td.length').textContent === name));
       key($('table'), 'Delete');
-      await until(() => !table().some((r) => r[3] === name), `${name} gone`);
+      await until(() => !table().some((r) => r[5] === name), `${name} gone`);
     }
   });
 
@@ -232,11 +253,11 @@ describe('the + menu', () => {
     $('addMenu').querySelector('[data-type="pitchbend"]').click();
     await until(() => table().length === 6, 'the Pitch Bend');
     expect(table().filter((r) => r[0] === '2 4 1 0').map((r) => [r[1], r[3], r[4]])).toEqual([
-      ['Control', 'Sustain', '127'],
+      ['Control', '64', '127'],
       ['Pitch Bend', '', '0'],
       ['Note', 'C3', '100'],
     ]);
-    expect(pickedAt()).toEqual([trs().findIndex((tr) => tr.children[1].textContent === 'Pitch Bend'), 'val']);
+    expect(pickedAt()).toEqual([trs().findIndex((tr) => tr.children[2].textContent === 'Pitch Bend'), 'val']);
   });
 
   it('says so when the playhead is outside the region', async () => {
@@ -252,9 +273,9 @@ describe('the + menu', () => {
 
 describe('copy, paste, duplicate', () => {
   it('Cmd+C then Cmd+V pastes at the playhead, keeping the spacing, as one post', async () => {
-    const c4 = trs().findIndex((tr) => tr.children[3].textContent === 'D4'); // renamed by the Tab test
+    const c4 = trs().findIndex((tr) => tr.children[4].textContent === 'D4'); // renamed by the Tab test
     click(c4);
-    click(trs().findIndex((tr) => tr.children[3].textContent === 'Modulation'), 'position', { metaKey: true });
+    click(trs().findIndex((tr) => tr.querySelector('td.length').textContent === 'Modulation'), 'position', { metaKey: true });
     key($('table'), 'c', { metaKey: true });
     expect($('message').textContent).toMatch(/Copied 2 rows/);
     seek(2 * BAR); // bar 3
@@ -265,7 +286,7 @@ describe('copy, paste, duplicate', () => {
     await until(() => table().length === 8, 'two pasted rows');
     expect(posts(req).filter((p) => p === 'add_midi')).toHaveLength(1);
     const pasted = table().filter((r) => r[0].startsWith('3 1'));
-    expect(pasted.map((r) => [r[0], r[1], r[3], r[4]])).toEqual([['3 1 1 0', 'Note', 'D4', '127'], ['3 1 3 0', 'Control', 'Modulation', '40']]);
+    expect(pasted.map((r) => [r[0], r[1], r[3], r[4]])).toEqual([['3 1 1 0', 'Note', 'D4', '127'], ['3 1 3 0', 'Control', '1', '40']]);
     expect(selectedIdx().map((i) => table()[i][0])).toEqual(['3 1 1 0', '3 1 3 0']);
   });
 
@@ -283,13 +304,38 @@ describe('copy, paste, duplicate', () => {
 describe('More filters', () => {
   it('filters by CC, channel, note range, Val range and locators; remembered; Reset clears', async () => {
     expect($('more').open).toBe(false);
-    expect([...$('ccFilter').options].find((o) => o.value === '64').textContent).toBe('64 Sustain');
-    choose($('ccFilter'), '64');
-    await until(() => !table().some((r) => r[3] === 'Modulation'), 'Modulation hidden');
-    expect(table().some((r) => r[3] === 'Sustain')).toBe(true);
+    const cc = multi('ccFilter');
+    expect(cc.label()).toBe('CC');
+    expect(cc.box(64).parentElement.textContent.trim()).toBe('64 Sustain');
+    cc.none();
+    cc.tick(64);
+    await until(() => !table().some((r) => r[5] === 'Modulation'), 'Modulation hidden');
+    expect(cc.label()).toBe('CC (1)');
+    expect(table().some((r) => r[5] === 'Sustain')).toBe(true);
     expect(table().some((r) => r[1] === 'Note')).toBe(true); // other types stay
     expect($('moreCount').textContent).toBe(' (1)');
-    expect(JSON.parse(localStorage.getItem(KEY('advanced')))).toMatchObject({ cc: 64 });
+    expect(JSON.parse(localStorage.getItem(KEY('advanced')))).toMatchObject({ cc: [64] });
+    // Several at once: Modulation and Sustain.
+    cc.tick(1);
+    await until(() => table().some((r) => r[5] === 'Modulation') && table().some((r) => r[5] === 'Sustain'), 'both');
+    expect(cc.label()).toBe('CC (2)');
+    expect(JSON.parse(localStorage.getItem(KEY('advanced')))).toMatchObject({ cc: [1, 64] });
+    // The menu closes on Escape and on a click elsewhere, and keeps the choice.
+    cc.box(1).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(cc.isOpen()).toBe(false);
+    cc.open();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(cc.isOpen()).toBe(false);
+    expect(cc.label()).toBe('CC (2)');
+    cc.none(); // None: no Control row at all
+    await until(() => !table().some((r) => r[1] === 'Control'), 'no Control');
+    expect(cc.label()).toBe('CC (0)');
+    cc.all();
+    await until(() => table().some((r) => r[5] === 'Modulation'), 'All again');
+    expect(cc.label()).toBe('CC');
+    expect($('moreCount').textContent).toBe('');
+    cc.none();
+    cc.tick(64);
 
     setInput($('noteFrom'), 'C3');
     setInput($('noteTo'), 'C3');
@@ -304,10 +350,17 @@ describe('More filters', () => {
     expect(table().some((r) => r[1] === 'Pitch Bend')).toBe(false); // 0 < 100
     setInput($('valFrom'), '');
 
-    choose($('chFilter'), '1'); // channel 2: none
+    const ch = multi('chFilter');
+    ch.none();
+    ch.tick(1); // channel 2: none
     await until(() => table().length === 0 && !$('empty').hidden, 'nothing on channel 2');
+    expect(ch.label()).toBe('Channel (1)');
     expect($('empty').textContent).toMatch(/No row matches the filters/);
-    choose($('chFilter'), '');
+    ch.tick(0); // channels 1 and 2
+    await until(() => table().length > 0, 'channel 1 back');
+    expect(ch.label()).toBe('Channel (2)');
+    ch.all();
+    expect(ch.label()).toBe('Channel');
 
     engine.setValue(SESSION, 'loop_start', 2 * BAR);
     engine.setValue(SESSION, 'loop_stop', 3 * BAR);

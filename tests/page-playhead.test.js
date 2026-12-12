@@ -90,9 +90,9 @@ const lineInView = () => lineY() >= main().scrollTop + HEADER && lineY() <= main
 describe('playhead line and Catch', () => {
   it('draws Status wide enough by default, keeping a width the user chose', () => {
     const px = (c) => parseInt(document.querySelector(`col[data-column="${c}"]`).style.width, 10);
-    expect(px('status')).toBe(100); // the old default 84 was not a choice
+    expect(px('status')).toBe(92); // the old default 84 was not a choice
     expect(px('num')).toBe(150); // a resized column stays
-    expect(px('val')).toBe(62); // wide enough for a Pitch Bend's -8192 (the old 44 was a default)
+    expect(px('val')).toBe(58); // wide enough for a Pitch Bend's -8192 (the old 44 was a default)
   });
 
   it('draws a thin playhead line', () => {
@@ -194,7 +194,7 @@ describe('playhead line and Catch', () => {
     for (const g of ['1_8', 'beat', '1_32']) engine.setValue(CTX, 'grid', g);
     engine.setValue(CTX, 'grid_enable', false);
     await until(() => true, 'grid pushes');
-    expect([...document.querySelectorAll('thead th')].map((th) => th.querySelectorAll('.grip').length)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect([...document.querySelectorAll('thead th')].map((th) => th.querySelectorAll('.grip').length)).toEqual([1, 1, 1, 1, 1, 1, 1]);
     const before = catchState();
     $('catch').click();
     $('catch').click();

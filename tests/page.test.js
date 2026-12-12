@@ -55,7 +55,7 @@ async function until(fn, what, ms = 3000) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}; table: ${JSON.stringify(table())}`);
   }
 }
-const table = () => [...$('rows').querySelectorAll('tr')].map((tr) => [...tr.children].map((td) => td.textContent));
+const table = () => [...$('rows').querySelectorAll('tr')].map((tr) => [...tr.children].filter((td) => !td.classList.contains("mute")).map((td) => td.textContent));
 const cell = (row, column) => $('rows').querySelectorAll('tr')[row]?.querySelector(`td.${column}`);
 const mouse = (el, type) => el.dispatchEvent(new MouseEvent(type, { bubbles: true }));
 const key = (el, k, opts = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts }));
@@ -83,7 +83,7 @@ describe('MIDI List Editor page', () => {
     await until(() => $('status').textContent === 'Demo', 'the session');
     expect($('empty').hidden).toBe(false);
     await clickKeysRegion();
-    expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Position', 'Status', 'Ch', 'Num', 'Val', 'Length']);
+    expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['M', 'Position', 'Status', 'Ch', 'Num', 'Val', 'Length/Info']);
     expect(table()).toEqual([
       ['2 1 1 0', 'Note', '1', 'C4', '100', '0 1 0 0'],
       ['2 2 1 0', 'Note', '1', 'E4', '80', '0 1 0 0'],
@@ -156,7 +156,7 @@ describe('MIDI List Editor page', () => {
 
   it('shows Position and Length in the Display format, whatever the grid', async () => {
     const display = $('display');
-    expect([...display.options].map((o) => o.textContent)).toEqual(['Bar Beat 1/16 Tick', 'Bar Beat Tick']);
+    expect([...display.options].map((o) => o.textContent)).toEqual(['Bar Beat 1/16 Tick', 'Bar Beat Tick', '1. 1. 1. 1 (with dots)', '1. 1. 1 (with dots)']);
     const before = table()[1];
     display.value = 'ticks';
     display.dispatchEvent(new Event('change'));
@@ -220,15 +220,15 @@ describe('MIDI List Editor page', () => {
     const px = (c) => parseInt(col(c).style.width, 10);
     expect(px('ch')).toBeLessThanOrEqual(48);
     expect(px('val')).toBeLessThanOrEqual(64); // room for a Pitch Bend's -8192, still compact
-    expect(px('num')).toBeGreaterThanOrEqual(100);
-    const sum = ['position', 'status', 'ch', 'num', 'val', 'length'].reduce((a, c) => a + px(c), 0);
+    expect(px('num')).toBeLessThanOrEqual(60); // a note name or a CC number (the name is in Length/Info)
+    const sum = ['mute', 'position', 'status', 'ch', 'num', 'val', 'length'].reduce((a, c) => a + px(c), 0);
     expect($('table').style.width).toBe(`${sum}px`); // no column takes up the slack
     const grip = $('table').querySelector('th.num .grip');
     grip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 200 }));
     document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 230 }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 230 }));
-    expect(px('num')).toBe(142);
-    expect(JSON.parse(localStorage.getItem('com.denisb3142.midi-list-editor.widths')).num).toBe(142);
+    expect(px('num')).toBe(82);
+    expect(JSON.parse(localStorage.getItem('com.denisb3142.midi-list-editor.widths')).num).toBe(82);
     grip.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     expect(px('num')).not.toBe(142); // fitted to its contents
     expect(px('num')).toBeGreaterThanOrEqual(28);
@@ -241,7 +241,7 @@ describe('MIDI List Editor page', () => {
     ]);
     await until(() => table().some((r) => r[1] === 'Control') && table().some((r) => r[1] === 'Aftertouch'), 'the event rows');
     const at = (status) => table().findIndex((r) => r[1] === status);
-    expect(table()[at('Control')]).toEqual(['2 1 3 0', 'Control', '1', 'Sustain', '127', '']);
+    expect(table()[at('Control')]).toEqual(['2 1 3 0', 'Control', '1', '64', '127', 'Sustain']);
 
     // A Control's number cannot change: no field opens and nothing is sent.
     const req = engine.requests.length;

@@ -9,6 +9,11 @@
 // Mouse drag, as in Logic's Event List: hold on a value and drag up or down (Shift: larger
 // steps, Option: finer). All target rows move by the same amount; LUNA follows live when one
 // command can express a step, and the whole drag is one undo entry either way.
+//
+// MIDI In, as in Logic's Event List: a note played on a MIDI keyboard gives the note under the
+// cursor its pitch and velocity (other selected notes move by the same interval); the learned
+// encoder sets or steps the value under the cursor, one undo entry per turn. Paused while LUNA
+// records; heard through LUNA's selected instrument track, as in Logic.
 
 const $ = (id) => document.getElementById(id);
 const KEY = (name) => `com.denisb3142.midi-list-editor.${name}`;
@@ -76,6 +81,28 @@ let stash = null; // the selection and scroll kept over a pause, to put back on 
 let followPending = false; // LUNA's selection moved while we were writing ours: look again after
 let lastSynced = null; // the note selection (sorted row ids) LUNA and the list last agreed on
 
+// The settings and the filters folded away (only the title and the column headers stay), remembered.
+let collapsed = load('collapsed', false, (v) => typeof v === 'boolean');
+
+// Quantize (the Q button): the grid it snaps note starts to, remembered.
+let quantize = load('quantize', AddOnLogic.DEFAULT_QUANTIZE, (v) => AddOnLogic.QUANTIZE.some((q) => q.value === v));
+
+// MIDI In. Off at each opening; the input, the learned encoder CC and Advance are remembered.
+let midiOn = false;
+let midiChoice = load('midiInput', AddOnLogic.ALL_KEYBOARDS, (v) => typeof v === 'string' && v.length > 0);
+let learnedCc = load('midiInCc', null, (v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 127));
+let advanceOn = load('midiAdvance', false, (v) => typeof v === 'boolean');
+let learning = false;
+let recording = false; // LUNA's session is recording: MIDI In pauses
+let midiInput = null; // Luna.MidiInput, per connection
+let midiStops = []; // one listener per device listened to
+let midiListening = null; // the choice listened to now, or null
+let midiMissing = false; // the chosen keyboard is not connected
+let chordBuffer = []; // note-ons arriving together
+let chordTimer = null;
+let pendingNote = null; // the played note waiting for the edit in flight
+let encoderTimer = null; // ends an encoder turn after a pause
+
 function load(name, fallback, ok) {
   try {
     const raw = localStorage.getItem(KEY(name));
@@ -121,6 +148,12 @@ function renderFilters() {
     const type = btn.dataset.type;
     btn.classList.toggle('present', present.has(type));
     btn.setAttribute('aria-pressed', String(!hidden.has(type)));
+    // The tooltip says what the look says: in the region or not, shown or hidden.
+    const label = btn.dataset.label ?? btn.textContent;
+    const where = present.has(type) ? 'in this region' : 'not in this region (grey)';
+    btn.title = hidden.has(type)
+      ? `${label}: hidden (struck through), ${where}. Click to show.`
+      : `${label}: shown, ${where}. Click to hide.`;
   }
 }
 
@@ -194,6 +227,16 @@ function render() {
     tr.classList.add(row.kind);
     if (row.muted) tr.classList.add('muted');
     if (selected.has(row.rowid)) tr.classList.add('selected');
+    // M: a click mutes or unmutes a note (LUNA's SDK mutes notes only). Not a column of the
+    // cursor: arrows and Tab skip it.
+    const m = document.createElement('td');
+    m.className = 'mute';
+    m.dataset.column = 'mute';
+    m.textContent = row.muted ? 'M' : '';
+    m.classList.toggle('on', !!row.muted);
+    if (row.kind === 'note') m.classList.add('editable');
+    m.title = row.kind === 'note' ? (row.muted ? 'Muted: click to unmute' : 'Click to mute') : row.muted ? 'Muted in LUNA' : 'Only notes can be muted from the list';
+    tr.appendChild(m);
     for (const column of COLUMNS) {
       const td = document.createElement('td');
       td.className = column;
@@ -340,13 +383,15 @@ function adoptFromLuna() {
 // ---- Editing ----------------------------------------------------------------------------------
 
 /** Run a planned edit, follow the edited rows to their new ids, and report what was skipped. */
+/** Resolves to true when the edit went through (or there was nothing to change), false if refused. */
 async function runEdits(plan, column) {
   pauseCatch();
   if (!plan.edits.length) {
     if (plan.skipped) showMessage(skippedText(plan, column), false);
-    return;
+    return true;
   }
   setBusy(true);
+  let ok = true;
   try {
     const ids = await AddOnLogic.applyEdits(session, region, plan.edits);
     const remap = (id) => ids.get(id) ?? id;
@@ -355,6 +400,7 @@ async function runEdits(plan, column) {
     if (anchor !== null) anchor = remap(anchor);
     if (plan.skipped) showMessage(skippedText(plan, column), false);
   } catch (e) {
+    ok = false;
     showMessage(e instanceof AddOnLogic.EditError ? e.message : `LUNA refused the edit: ${e.message}`);
     steps = [];
   } finally {
@@ -366,6 +412,7 @@ async function runEdits(plan, column) {
     await syncToLuna({ force: true });
     followSelection();
   }
+  return ok;
 }
 
 function skippedText(plan, column) {
@@ -518,6 +565,89 @@ async function deleteSelected() {
     await syncToLuna({ force: true });
     followSelection();
   }
+}
+
+/**
+ * M column: mute or unmute the clicked note, or every selected note when it is part of the
+ * selection, as ONE "Mute Notes" undo entry (LUNA's mute_notes, through the SDK's setMuted).
+ */
+async function toggleMute(rowid) {
+  if (busy || !region) return;
+  const row = rowById(rowid);
+  if (!row) return;
+  if (row.kind !== 'note') return showMessage('Only notes can be muted from the list: LUNA cannot mute other events', false);
+  const targets = (selected.has(rowid) && selected.size > 1 ? rows.filter((r) => selected.has(r.rowid)) : [row]).filter((r) => r.kind === 'note');
+  const mute = !row.muted;
+  pauseCatch();
+  setBusy(true);
+  try {
+    await region.clip.midi.setMuted(targets.map((r) => r.rowid), mute);
+  } catch (e) {
+    showMessage(`LUNA refused the edit: ${e.message}`);
+  } finally {
+    setBusy(false);
+    render();
+    paintSelection();
+    await syncToLuna({ force: true });
+    followSelection();
+  }
+}
+
+/** Q: quantize the selected notes (or the one under the cursor) as ONE undo entry. */
+async function quantizeSelected() {
+  if (busy || !region) return;
+  const targets = selectedRows();
+  if (!targets.length) return showMessage('Quantize: select the notes to quantize', false);
+  let plan;
+  try {
+    plan = AddOnLogic.quantizeEdits(session, region, targets, quantize);
+  } catch (e) {
+    return showMessage(e.message, false);
+  }
+  if (!plan.notes) return showMessage('Quantize: only notes are quantized; select some notes', false);
+  if (!plan.edits.length) {
+    return showMessage(plan.outside ? 'Quantize: the grid would move these notes out of the region' : 'Quantize: the notes are already on the grid', false);
+  }
+  await runEdits({ edits: plan.edits, skipped: 0 }, 'position');
+  if (plan.outside) showMessage(`Quantize: ${plan.outside} note${plan.outside === 1 ? '' : 's'} kept in place (the grid is outside the region)`, false);
+}
+
+/** Fold the settings and filters away, or show them again; remembered. */
+function paintCollapse() {
+  document.body.classList.toggle('collapsed', collapsed);
+  const btn = $('collapse');
+  btn.setAttribute('aria-expanded', String(!collapsed));
+  btn.title = collapsed ? 'Show the settings and filters' : 'Hide the settings and filters (only the title and the column headers stay)';
+  $('midiBadge').hidden = !(collapsed && midiOn);
+  applyWidths();
+}
+
+function wireCollapse() {
+  $('collapse').addEventListener('click', () => {
+    collapsed = !collapsed;
+    save('collapsed', collapsed);
+    paintCollapse();
+  });
+  paintCollapse();
+}
+
+function wireQuantize() {
+  const select = $('quantize');
+  for (const q of AddOnLogic.QUANTIZE) select.appendChild(Object.assign(document.createElement('option'), { value: q.value, textContent: q.label }));
+  select.value = quantize;
+  const paint = () => {
+    $('quantizeBtn').disabled = quantize === 'off';
+  };
+  select.addEventListener('change', () => {
+    quantize = select.value;
+    save('quantize', quantize);
+    paint();
+  });
+  $('quantizeBtn').addEventListener('click', () => {
+    quantizeSelected();
+    $('table').focus({ preventScroll: true });
+  });
+  paint();
 }
 
 /** Arrow up/down: every target row moves by the same step. Presses made mid-edit add up. */
@@ -763,8 +893,8 @@ function advancedChanged() {
 }
 
 function paintAdvanced() {
-  $('ccFilter').value = advanced.cc === null ? '' : String(advanced.cc);
-  $('chFilter').value = advanced.channel === null ? '' : String(advanced.channel);
+  ccMulti?.paint(advanced.cc);
+  chMulti?.paint(advanced.channel);
   for (const k of ['noteFrom', 'noteTo', 'valFrom', 'valTo']) {
     const input = $(k);
     if (document.activeElement !== input) input.value = advanced[k];
@@ -776,26 +906,90 @@ function paintAdvanced() {
   $('more').classList.toggle('active', compiled.count > 0);
 }
 
-function wireAdvanced() {
-  const option = (parent, value, text) => {
-    const o = document.createElement('option');
-    o.value = value;
-    o.textContent = text;
-    parent.appendChild(o);
+/**
+ * A menu of checkboxes for a multiple choice (the CC and channel filters): the closed menu reads
+ * "CC (2)"; open, All and None, then one checkbox per value. `onChange(list)` gets `null` for All
+ * (no filter), `[]` for None, or the chosen values.
+ */
+function multiChoice(root, { name, options, onChange }) {
+  const values = options.map((o) => o.value);
+  root.classList.add('multi');
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'multi-btn' });
+  button.setAttribute('aria-haspopup', 'true');
+  button.setAttribute('aria-expanded', 'false');
+  const pop = Object.assign(document.createElement('div'), { className: 'multi-pop', hidden: true });
+  const actions = Object.assign(document.createElement('div'), { className: 'multi-actions' });
+  const all = Object.assign(document.createElement('button'), { type: 'button', textContent: 'All' });
+  const none = Object.assign(document.createElement('button'), { type: 'button', textContent: 'None' });
+  actions.append(all, none);
+  const list = Object.assign(document.createElement('div'), { className: 'multi-list' });
+  const boxes = new Map();
+  for (const o of options) {
+    const label = document.createElement('label');
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: String(o.value) });
+    boxes.set(o.value, box);
+    label.append(box, ` ${o.label}`);
+    list.appendChild(label);
+  }
+  pop.append(actions, list);
+  root.replaceChildren(button, pop);
+
+  let current = null;
+  const paint = (chosen) => {
+    current = chosen;
+    button.textContent = AddOnLogic.choiceLabel(name, chosen);
+    root.classList.toggle('active', chosen !== null);
+    for (const [v, box] of boxes) box.checked = chosen === null || chosen.includes(v);
   };
-  const cc = $('ccFilter');
-  option(cc, '', 'All');
-  for (const o of AddOnLogic.ccOptions()) option(cc, String(o.value), o.label);
-  cc.addEventListener('change', () => {
-    advanced = { ...advanced, cc: cc.value === '' ? null : Number(cc.value) };
-    advancedChanged();
+  const close = () => {
+    pop.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+  };
+  button.addEventListener('click', () => {
+    pop.hidden = !pop.hidden;
+    button.setAttribute('aria-expanded', String(!pop.hidden));
   });
-  const ch = $('chFilter');
-  option(ch, '', 'All');
-  for (let i = 0; i < 16; i++) option(ch, String(i), String(i + 1));
-  ch.addEventListener('change', () => {
-    advanced = { ...advanced, channel: ch.value === '' ? null : Number(ch.value) };
-    advancedChanged();
+  all.addEventListener('click', () => onChange(null));
+  none.addEventListener('click', () => onChange([]));
+  list.addEventListener('change', (e) => {
+    const v = Number(e.target.value);
+    const chosen = new Set(current === null ? values : current);
+    if (e.target.checked) chosen.add(v);
+    else chosen.delete(v);
+    onChange(chosen.size === values.length ? null : values.filter((x) => chosen.has(x)));
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!pop.hidden && !root.contains(e.target)) close();
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      close();
+      button.focus();
+    }
+    e.stopPropagation(); // the menu's own keys: not the table's, not LUNA's shortcuts
+  });
+  return { paint, close };
+}
+
+let ccMulti = null;
+let chMulti = null;
+
+function wireAdvanced() {
+  ccMulti = multiChoice($('ccFilter'), {
+    name: 'CC',
+    options: AddOnLogic.ccOptions(),
+    onChange: (cc) => {
+      advanced = { ...advanced, cc };
+      advancedChanged();
+    },
+  });
+  chMulti = multiChoice($('chFilter'), {
+    name: 'Channel',
+    options: Array.from({ length: 16 }, (_, i) => ({ value: i, label: String(i + 1) })),
+    onChange: (channel) => {
+      advanced = { ...advanced, channel };
+      advancedChanged();
+    },
   });
   for (const k of ['noteFrom', 'noteTo', 'valFrom', 'valTo']) {
     const input = $(k);
@@ -837,18 +1031,32 @@ function startDrag() {
     return;
   }
   pauseCatch();
+  beginGesture(mode, column, { source: 'mouse', lastY: y, travel: 0 });
+  document.body.classList.add('dragging');
+}
+
+/** Start a drag-like gesture (the mouse, or an encoder turn): one undo entry when it ends. */
+function beginGesture(mode, column, extra) {
   drag = {
     column,
     takers: mode.takers,
     skipped: mode.skipped,
     amount: 0,
-    lastY: y,
-    travel: 0,
+    ...extra,
     live: mode.live ? AddOnLogic.liveDrag(session, region, mode.takers, column, mode.live) : null,
   };
   setBusy(true);
-  document.body.classList.add('dragging');
   for (const r of drag.takers) cellFor(r.rowid, column)?.classList.add('dragged');
+}
+
+/** Move the gesture to `amount` (clamped for the group): the cells preview it, LUNA follows. */
+function setGestureAmount(amount) {
+  const d = drag;
+  const next = AddOnLogic.clampDrag(region, d.takers, d.column, amount);
+  if (next === d.amount) return;
+  d.amount = next;
+  paintDrag();
+  d.live?.set(next);
 }
 
 function moveDrag(e) {
@@ -860,11 +1068,7 @@ function moveDrag(e) {
   d.travel -= steps * AddOnLogic.DRAG_PIXELS;
   const size = e.altKey ? 'fine' : e.shiftKey ? 'large' : 'small';
   const unit = AddOnLogic.dragUnit(session, d.takers[0], d.column, size, division, snapOn);
-  const amount = AddOnLogic.clampDrag(region, d.takers, d.column, d.amount + steps * unit);
-  if (amount === d.amount) return;
-  d.amount = amount;
-  paintDrag();
-  d.live?.set(amount);
+  setGestureAmount(d.amount + steps * unit);
 }
 
 /** Show the dragged values in their cells; the table is rebuilt only when the drag ends. */
@@ -884,6 +1088,8 @@ async function endDrag(cancel) {
   const d = drag;
   if (!d || d.ending) return;
   d.ending = true;
+  clearTimeout(encoderTimer);
+  encoderTimer = null;
   if (cancel) {
     d.amount = 0;
     paintDrag();
@@ -913,6 +1119,218 @@ async function endDrag(cancel) {
   }
 }
 
+// ---- MIDI In ------------------------------------------------------------------------------------
+
+/** Listen when MIDI In is on, a region is shown, the page is awake and LUNA is not recording. */
+function updateMidiIn() {
+  const paused = midiOn ? AddOnLogic.midiInPaused({ recording }) : null;
+  const wanted = midiOn && !paused && !!luna && !!session && !!region && !suspended && !!midiInput;
+  if (!wanted || midiListening !== midiChoice) stopListening();
+  if (wanted && midiListening === null) startListening();
+  if (paused && drag?.source === 'encoder') endDrag(false);
+  paintMidiIn(paused);
+}
+
+function startListening() {
+  const devices = luna.midiDevices.items;
+  const targets = AddOnLogic.midiInputTargets(devices, midiChoice);
+  midiListening = midiChoice;
+  midiMissing = targets.length === 0;
+  for (const device of targets) {
+    try {
+      midiStops.push(midiInput.listen(device, onMidiMessage));
+    } catch (e) {
+      console.warn('MIDI List Editor: cannot listen to', device.name.value, e);
+    }
+  }
+}
+
+function stopListening() {
+  for (const stop of midiStops.splice(0)) {
+    try {
+      stop();
+    } catch {}
+  }
+  midiListening = null;
+  midiMissing = false;
+  chordBuffer = [];
+  clearTimeout(chordTimer);
+  chordTimer = null;
+  pendingNote = null;
+}
+
+function paintMidiIn(paused = midiOn ? AddOnLogic.midiInPaused({ recording }) : null) {
+  const btn = $('midiIn');
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', String(midiOn));
+  btn.classList.toggle('paused', !!paused || (midiOn && midiMissing));
+  // An icon: the state is in its label (read aloud, and the tooltip) and its colour.
+  const state = !midiOn ? 'MIDI In: off' : paused === 'recording' ? 'MIDI In (paused: recording)' : midiMissing ? 'MIDI In (no keyboard)' : 'MIDI In: on';
+  btn.setAttribute('aria-label', state);
+  btn.dataset.state = !midiOn ? 'off' : paused ? 'paused' : midiMissing ? 'missing' : 'on';
+  btn.title = `${state}. Play a note to change the note under the cursor; the learned encoder edits the value under the cursor. LUNA plays the notes on the selected instrument track.`;
+  $('midiBadge').hidden = !(collapsed && midiOn);
+  const learn = $('midiLearn');
+  learn.textContent = learning ? 'Turn an encoder…' : learnedCc === null ? 'Learn CC' : `CC ${learnedCc}`;
+  learn.classList.toggle('learning', learning);
+  learn.title = learnedCc === null
+    ? 'Click, then turn the encoder that should edit the value under the cursor'
+    : `The encoder on CC ${learnedCc} edits the value under the cursor. Click to learn another.`;
+}
+
+function onMidiMessage(m) {
+  if (!midiOn || suspended) return;
+  if (m.type === 'noteOn' && m.data2 > 0) onPlayedNote(m);
+  else if (m.type === 'controlChange') onEncoder(m);
+}
+
+/** Note-ons played together make one chord: wait CHORD_MS, then keep its lowest note. */
+function onPlayedNote(m) {
+  chordBuffer.push({ note: m.data1, velocity: m.data2, time: m.time });
+  if (chordTimer) return;
+  chordTimer = setTimeout(() => {
+    chordTimer = null;
+    const n = AddOnLogic.chordNote(chordBuffer);
+    chordBuffer = [];
+    if (!n) return;
+    pendingNote = n; // played during an edit: only the last one counts
+    applyPlayedNote();
+  }, AddOnLogic.CHORD_MS + 10);
+}
+
+async function applyPlayedNote() {
+  if (!pendingNote) return;
+  if (busy || drag || editor) {
+    setTimeout(applyPlayedNote, 50);
+    return;
+  }
+  const { note, velocity } = pendingNote;
+  pendingNote = null;
+  if (!picked || !region) return showMessage('MIDI In: click a note first', false);
+  const cursorRow = rowById(picked.rowid);
+  const targets = targetsFor(picked.rowid);
+  let plan;
+  try {
+    plan = AddOnLogic.noteInEdits(cursorRow, targets, note, velocity);
+  } catch (e) {
+    showMessage(e.message, false);
+    return;
+  }
+  const column = picked.column;
+  // Advance goes to the note that follows NOW, before the edit: the edited note may sort
+  // elsewhere once its pitch changes (same position, other pitch), and must not be skipped to.
+  const next = advanceOn ? nextNoteAfter(cursorRow, targets) : null;
+  const ok = await runEdits(plan, 'num');
+  // Refused (by LUNA): the note did not change, so the cursor stays on it.
+  if (advanceOn && ok) advanceTo(next, column);
+}
+
+/** The first note after `row` in the list that is not one of the notes being edited. */
+function nextNoteAfter(row, targets) {
+  const edited = new Set(targets.map((r) => r.rowid));
+  const i = rows.findIndex((r) => r.rowid === row.rowid);
+  return rows.slice(i + 1).find((r) => r.kind === 'note' && !edited.has(r.rowid)) ?? null;
+}
+
+/** Advance: put the cursor on the note chosen before the edit (it was not edited: same id). */
+function advanceTo(next, column) {
+  const row = next && rowById(next.rowid);
+  if (!row) return showMessage('MIDI In: that was the last note', false);
+  selectOnly(row.rowid, column);
+  paintSelection({ scroll: true });
+}
+
+/** The learned encoder edits the value under the cursor; a pause ends the turn (one undo entry). */
+function onEncoder(m) {
+  if (learning) {
+    learning = false;
+    learnedCc = m.data1;
+    save('midiInCc', learnedCc);
+    paintMidiIn();
+    showMessage(`MIDI In: the encoder on CC ${learnedCc} now edits the value under the cursor`, false);
+    return;
+  }
+  if (learnedCc === null || m.data1 !== learnedCc) return; // the mod wheel, sustain, other knobs
+  if (!picked || !region || editor || drag?.source === 'mouse') return;
+  if (!drag) {
+    if (busy) return;
+    const targets = targetsFor(picked.rowid);
+    const mode = AddOnLogic.dragMode(targets, picked.column);
+    if (!mode) {
+      const row = rowById(picked.rowid);
+      if (row) showMessage(AddOnLogic.readOnlyReason(row, picked.column), false);
+      return;
+    }
+    pauseCatch();
+    const cursorRow = mode.takers.find((r) => r.rowid === picked.rowid) ?? mode.takers[0];
+    beginGesture(mode, picked.column, { source: 'encoder', cursorRow, previous: null });
+  }
+  const d = drag;
+  const unit = AddOnLogic.dragUnit(session, d.cursorRow, d.column, 'small', division, snapOn);
+  const amount = AddOnLogic.encoderAmount(d.cursorRow, d.column, m.data2, { previous: d.previous, amount: d.amount, unit });
+  d.previous = m.data2;
+  setGestureAmount(amount);
+  clearTimeout(encoderTimer);
+  encoderTimer = setTimeout(() => {
+    encoderTimer = null;
+    if (drag === d) endDrag(false);
+  }, AddOnLogic.ENCODER_IDLE_MS);
+}
+
+/** The input menu, from the devices LUNA sees now; the saved choice stays even if unplugged. */
+function fillMidiInputs() {
+  const select = $('midiInput');
+  const choices = luna ? AddOnLogic.midiInputChoices(luna.midiDevices.items) : [{ value: AddOnLogic.ALL_KEYBOARDS, label: 'All keyboards' }];
+  if (!choices.some((c) => c.value === midiChoice)) choices.push({ value: midiChoice, label: `${midiChoice} (not connected)` });
+  select.replaceChildren(...choices.map((c) => Object.assign(document.createElement('option'), { value: c.value, textContent: c.label })));
+  select.value = midiChoice;
+}
+
+async function refreshMidiDevices() {
+  if (!luna) return;
+  try {
+    await luna.midiDevices.reload();
+  } catch {}
+  fillMidiInputs();
+  if (midiListening !== null) stopListening(); // the devices may have changed: listen again
+  updateMidiIn();
+}
+
+function wireMidiIn() {
+  $('midiIn').addEventListener('click', () => {
+    midiOn = !midiOn;
+    if (!midiOn) {
+      learning = false;
+      if (drag?.source === 'encoder') endDrag(false);
+    }
+    if (midiOn && learnedCc === null) showMessage('MIDI In: play a note to change the note under the cursor; Learn CC to use an encoder', false);
+    updateMidiIn();
+  });
+  const select = $('midiInput');
+  select.addEventListener('focus', refreshMidiDevices);
+  select.addEventListener('change', () => {
+    midiChoice = select.value;
+    save('midiInput', midiChoice);
+    updateMidiIn();
+  });
+  $('midiLearn').addEventListener('click', () => {
+    learning = !learning;
+    if (learning && !midiOn) {
+      midiOn = true; // learning needs the keyboard heard
+      updateMidiIn();
+    }
+    paintMidiIn();
+  });
+  const adv = $('midiAdvance');
+  adv.checked = advanceOn;
+  adv.addEventListener('change', () => {
+    advanceOn = adv.checked;
+    save('midiAdvance', advanceOn);
+  });
+  fillMidiInputs();
+  paintMidiIn();
+}
+
 // ---- Input ------------------------------------------------------------------------------------
 
 function cellFromEvent(e) {
@@ -929,7 +1347,14 @@ function wireTable() {
   table.tabIndex = 0;
   table.addEventListener('mousedown', (e) => {
     const hit = cellFromEvent(e);
-    if (!hit || hit.td.classList.contains('editing') || drag || e.button > 0) return;
+    if (!hit || hit.td.classList.contains('editing') || e.button > 0) return;
+    if (drag?.source === 'encoder') endDrag(false); // a click ends an encoder turn first
+    if (drag) return;
+    if (hit.column === 'mute') {
+      e.preventDefault();
+      toggleMute(hit.rowid);
+      return;
+    }
     if (e.detail <= 1) beforeClick = { selected: new Set(selected), anchor };
     pending = null;
     if (e.shiftKey) selectRange(hit.rowid, hit.column);
@@ -954,18 +1379,21 @@ function wireTable() {
   document.addEventListener('mousemove', (e) => {
     // The button came up outside the window (no mouseup reached the page): the drag is over.
     if (e.isTrusted && e.buttons === 0 && (drag || pending)) {
-      if (drag) endDrag(false);
+      if (drag?.source === 'mouse') endDrag(false);
       pending = null;
       return;
     }
-    if (drag) return moveDrag(e);
+    if (drag) {
+      if (drag.source === 'mouse') moveDrag(e);
+      return;
+    }
     if (pending && Math.abs(e.clientY - pending.y) >= AddOnLogic.DRAG_PIXELS) {
       startDrag();
       if (drag) moveDrag(e);
     }
   });
   document.addEventListener('mouseup', () => {
-    if (drag) endDrag(false);
+    if (drag?.source === 'mouse') endDrag(false);
     else if (pending?.collapse) selectOnly(pending.rowid, pending.column);
     else ensureSorted();
     pending = null;
@@ -993,6 +1421,11 @@ function wireTable() {
       return;
     }
     if (editor) return;
+    if (!isMenuKey(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'q' && quantize !== 'off') {
+      e.preventDefault(); // the list's Quantize, not LUNA's shortcut
+      quantizeSelected();
+      return;
+    }
     if (isMenuKey(e) && e.key.toLowerCase() === 'a') {
       e.preventDefault(); // the list's Select All, not LUNA's
       selectAll();
@@ -1099,6 +1532,7 @@ function wireTable() {
     btn.dataset.type = type;
     btn.textContent = label;
     btn.title = `Show or hide ${label}`;
+    btn.dataset.label = label;
     btn.addEventListener('click', () => {
       if (hidden.has(type)) hidden.delete(type);
       else hidden.add(type);
@@ -1137,8 +1571,8 @@ function wireTable() {
 
 function paintLengthHeader() {
   const th = $('table').querySelector('thead th.length');
-  th.firstChild.textContent = lengthMode === 'end' ? 'End' : 'Length';
-  th.title = lengthMode === 'end' ? "The note's end position (Display format)" : "The note's length";
+  th.firstChild.textContent = lengthMode === 'end' ? 'End/Info' : 'Length/Info';
+  th.title = (lengthMode === 'end' ? "A note's end position (Display format)" : "A note's length") + "; a Control's name";
 }
 
 // ---- Playhead and Catch ----------------------------------------------------------------------
@@ -1303,25 +1737,57 @@ function lunaGridChanged() {
  * Default widths in pixels: Ch narrow, Val wide enough for a Pitch Bend ("-8192"), Status for
  * "Pitch Bend" and "Aftertouch", Num for "Modulation".
  */
-const DEFAULT_WIDTHS = { position: 104, status: 100, ch: 36, num: 112, val: 62, length: 92 };
+// Num shows a note name or a CC number now (the CC's name moved to Length/Info), so it is narrow.
+const DEFAULT_WIDTHS = { mute: 22, position: 104, status: 92, ch: 38, num: 52, val: 58, length: 104 };
 const MIN_WIDTH = 28;
 // Only the columns the user resized are remembered, so a new default reaches the others.
 // Version 0.10 saved every column: a saved width equal to its old default was never chosen
 // (Val's was 44 until Pitch Bend showed one 14-bit value).
 const OLD_DEFAULTS = { position: 104, status: 84, ch: 36, num: 112, val: 44, length: 92 };
+// 1.0.1's defaults: a width equal to one of these was not chosen either.
+const OLD_DEFAULTS_101 = { position: 104, status: 100, ch: 36, num: 112, val: 62, length: 92 };
 let customWidths = Object.fromEntries(
   Object.entries(load('widths', {}, (v) => v && typeof v === 'object' && !Array.isArray(v)))
-    .filter(([c, w]) => c in DEFAULT_WIDTHS && Number.isFinite(w) && w !== OLD_DEFAULTS[c]),
+    .filter(([c, w]) => c in DEFAULT_WIDTHS && Number.isFinite(w) && w !== OLD_DEFAULTS[c] && w !== OLD_DEFAULTS_101[c]),
 );
 let widths = { ...DEFAULT_WIDTHS, ...customWidths };
 
+const minWidth = (column) => (column === 'mute' ? 18 : MIN_WIDTH);
+
+/**
+ * Size the columns: the widths chosen (or the defaults), shrunk all in proportion when the
+ * panel is narrower than their sum, so that every column stays in view (none cut at the right).
+ */
 function applyWidths() {
-  let total = 0;
-  for (const col of $('table').querySelectorAll('col')) {
-    const w = Math.max(MIN_WIDTH, Math.round(Number(widths[col.dataset.column]) || DEFAULT_WIDTHS[col.dataset.column]));
-    col.style.width = `${w}px`;
-    total += w;
+  const cols = [...$('table').querySelectorAll('col')];
+  const wanted = cols.map((col) => {
+    const c = col.dataset.column;
+    return Math.max(minWidth(c), Math.round(Number(widths[c]) || DEFAULT_WIDTHS[c]));
+  });
+  const mins = cols.map((col) => minWidth(col.dataset.column));
+  const sum = wanted.reduce((a, b) => a + b, 0);
+  const room = scroller()?.clientWidth || 0;
+  let sized = wanted;
+  if (room > 0 && sum > room) {
+    // Shrink in proportion; a column that reaches its minimum stays there and the others share
+    // the rest of the shortfall.
+    const atMin = new Set();
+    for (let pass = 0; pass < cols.length; pass++) {
+      const fixed = [...atMin].reduce((a, i) => a + mins[i], 0);
+      const free = wanted.reduce((a, w, i) => (atMin.has(i) ? a : a + w), 0);
+      const scale = free > 0 ? Math.max(0, room - fixed) / free : 0;
+      sized = wanted.map((w, i) => (atMin.has(i) ? mins[i] : Math.floor(w * scale)));
+      const newlyMin = sized.map((w, i) => (!atMin.has(i) && w < mins[i] ? i : -1)).filter((i) => i >= 0);
+      if (!newlyMin.length) break;
+      for (const i of newlyMin) atMin.add(i);
+    }
+    sized = sized.map((w, i) => Math.max(mins[i], w));
   }
+  let total = 0;
+  cols.forEach((col, i) => {
+    col.style.width = `${sized[i]}px`;
+    total += sized[i];
+  });
   // A fixed layout as wide as its columns: no column takes up the slack.
   $('table').style.width = `${total}px`;
 }
@@ -1389,6 +1855,9 @@ function wireColumns() {
     });
   }
   applyWidths();
+  // A narrower or wider panel (or window): fit the columns again.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => applyWidths()).observe(scroller());
+  window.addEventListener('resize', applyWidths);
 }
 
 // ---- Following LUNA -------------------------------------------------------------------------
@@ -1487,6 +1956,7 @@ async function followSelection() {
     lastSynced = noteKey([...selected].filter((id) => rowById(id)?.kind === 'note'));
   }
   adoptFromLuna();
+  updateMidiIn();
 }
 
 async function bindSession() {
@@ -1506,6 +1976,7 @@ async function bindSession() {
   lunaGridChanged(); // none until the session is bound below
   if (!session) {
     setStatus('no session open');
+    updateMidiIn();
     return showEmpty('Open a session in LUNA.');
   }
   await session.ready();
@@ -1539,6 +2010,13 @@ async function bindSession() {
   }
   lunaGridChanged();
   keep(session.name.onChange(() => setStatus(session.name.value ?? session.uid)));
+  // MIDI In pauses while LUNA records.
+  const recordingChanged = () => {
+    recording = session.transport.recordEnabled.value === true;
+    updateMidiIn();
+  };
+  keep(session.transport.recordEnabled.onChange(recordingChanged));
+  recordingChanged();
   await followSelection();
 }
 
@@ -1564,6 +2042,13 @@ async function start() {
     return;
   }
   luna = client;
+  midiInput = new Luna.MidiInput(luna);
+  luna.midiDevices.load().then(() => {
+    if (luna === client) {
+      fillMidiInputs();
+      updateMidiIn();
+    }
+  }).catch(() => {});
   // LUNA's standard undo, redo, play and record keys, for any key this page does not handle:
   // Cmd+Z here undoes the last edit in LUNA, as it does in LUNA itself.
   keys = Luna.bindShortcuts(luna);
@@ -1612,6 +2097,11 @@ async function suspend() {
   generation++;
   lookup++;
   if (region) stash = { clipId: region.clip.id, selected, picked, anchor, scrollTop: scroller().scrollTop };
+  stopListening();
+  midiInput = null;
+  learning = false;
+  clearTimeout(encoderTimer);
+  encoderTimer = null;
   clearTimeout(followTimer);
   followTimer = null;
   clearTimeout(messageTimer);
@@ -1663,5 +2153,8 @@ function wireVisibility() {
 }
 
 wireTable();
+wireMidiIn();
+wireQuantize();
+wireCollapse();
 wireVisibility();
 start();

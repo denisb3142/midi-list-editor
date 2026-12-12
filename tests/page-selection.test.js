@@ -62,7 +62,7 @@ async function until(fn, what, ms = 3000) {
   }
 }
 const trs = () => [...$('rows').querySelectorAll('tr')];
-const table = () => trs().map((tr) => [...tr.children].map((td) => td.textContent));
+const table = () => trs().map((tr) => [...tr.children].filter((td) => !td.classList.contains("mute")).map((td) => td.textContent));
 const cell = (row, column) => trs()[row]?.querySelector(`td.${column}`);
 const selectedRows = () => trs().map((tr, i) => (tr.classList.contains('selected') ? i : -1)).filter((i) => i >= 0);
 const mouse = (el, type, opts = {}) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...opts }));
@@ -83,7 +83,7 @@ describe('MIDI List Editor: filters, selection, group edits', () => {
     engine.setValue(CTX, 'selection_tracks', ['Keys']);
     await until(() => table().length === 5, 'five rows');
     expect(table().map((r) => [r[1], r[3]])).toEqual([
-      ['Control', 'Sustain'],
+      ['Control', '64'],
       ['Note', 'C4'],
       ['Aftertouch', ''],
       ['Note', 'E4'],
@@ -94,7 +94,7 @@ describe('MIDI List Editor: filters, selection, group edits', () => {
 
   it('lights the filter buttons of the types in the region', () => {
     const lit = [...$('filters').querySelectorAll('button')].map((b) => [b.textContent, b.classList.contains('present')]);
-    expect(lit).toEqual([['Notes', true], ['Control', true], ['Aftertouch', true], ['Poly AT', false], ['Pitch Bend', false], ['Program', false]]);
+    expect(lit).toEqual([['Notes', true], ['Control', true], ['Aftertouch', true], ['Poly AT', false], ['Pitch Bend', false], ['Program', false], ['SysEx', false]]);
     expect([...$('filters').querySelectorAll('button')].every((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
   });
 
