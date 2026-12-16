@@ -3,18 +3,15 @@
     "id": "com.denisb3142.midi-list-editor",
     "title": "MIDI List Editor",
     "manufacturer": "Denis",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "description": "A list editor for MIDI events, in the style of Logic Pro 9's Event List: notes, Control, Pitch Bend, Aftertouch, Poly AT, Program and SysEx, edited in place, each edit one undo step. With MIDI In, Quantize and a mute column.",
     "homepage": "https://github.com/denisb3142/midi-list-editor",
     "categories": [
         "MIDI",
         "Editing"
     ],
-    "sdk_version": "3.1.2",
-    "min_luna_version": "3.1.2",
-    "engines": [
-        "luna"
-    ],
+    "sdk_version": "3.1.3",
+    "min_luna_version": "3.1.3",
     "html": "index.html",
     "target": "browser",
     "targets": [
@@ -24,5 +21,6 @@
     "unload_on_close": true,
     "width": 620,
     "height": 560,
-    "screenshot": "screenshot.png"
+    "screenshot": "screenshot.png",
+    "icon": "icon.png"
 }

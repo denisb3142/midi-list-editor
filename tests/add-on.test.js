@@ -172,6 +172,11 @@ describe('positions and lengths, Logic style', () => {
       .toEqual({ grid: { value: '1_8', modifier: 'triplet' }, snap: true, adaptive: false });
     expect(logic.lunaGrid({ grid: 'bar', modifier: 'dotted', adaptive: true, enable: false }))
       .toEqual({ grid: { value: '1_64', modifier: 'normal' }, snap: false, adaptive: true });
+    // LUNA 3.1.3: `ruler` follows the zoom (no lines of its own), `swing` spaces lines as triplet.
+    expect(logic.lunaGrid({ grid: 'ruler', modifier: 'normal', adaptive: false, enable: true }))
+      .toEqual({ grid: { value: '1_64', modifier: 'normal' }, snap: true, adaptive: true });
+    expect(logic.lunaGrid({ grid: '1_8', modifier: 'swing', adaptive: false, enable: true }).grid)
+      .toEqual({ value: '1_8', modifier: 'triplet' });
   });
 
   it('follows the time signature', async () => {
@@ -1300,5 +1305,57 @@ describe('Quantize', () => {
     const e4 = plan.edits.find((e) => e.row.num === 'E4');
     expect(e4.change.tick).toBe(BAR + 960 * DT); // 920 ticks is nearest 960 (a beat = 3 triplet eighths)
     expect(() => logic.quantizeEdits(ctx.session, ctx.region, ctx.rows(), 'off')).toThrow(/Quantize menu/);
+  });
+
+  it('names each value as LUNA\'s grid does', () => {
+    expect(logic.quantizeGrid('16')).toEqual({ grid: '1_16', modifier: 'normal' });
+    expect(logic.quantizeGrid('6')).toEqual({ grid: '1_4', modifier: 'triplet' });
+    expect(logic.quantizeGrid('48')).toEqual({ grid: '1_32', modifier: 'triplet' });
+    expect(logic.quantizeGrid('off')).toBeNull();
+    for (const q of logic.QUANTIZE.filter((x) => x.value !== 'off')) expect(logic.quantizeGrid(q.value).grid).toMatch(/^1_(4|8|16|32|64)$/);
+  });
+
+  it('uses LUNA\'s grid lines in an odd meter: the bar line is the last line of a bar', async () => {
+    const ctx = await selectedKeys();
+    await ctx.session.musical.setTimeSignature(7, 8);
+    await settle(ctx);
+    // In 7/8 the bars start at 0, 3.5, 7 and 10.5 beats. At 1/4, bar 2's lines are 3.5, 4.5, 5.5
+    // and 6.5 beats, then bar 3 starts at 7. A note at 6.9 beats belongs to bar 2, yet its nearest
+    // line is the bar line at 7 beats (a count from bar 2's start alone would give 6.5).
+    const c4 = ctx.rows().find((r) => r.num === 'C4');
+    await logic.applyEdits(ctx.session, ctx.region, [{ row: c4, change: { tick: Math.round(6.9 * B) } }]);
+    await settle(ctx);
+    const row = ctx.rows().find((r) => r.num === 'C4');
+    expect(logic.quantizeEdits(ctx.session, ctx.region, [row], '4').edits.map((e) => e.change.tick)).toEqual([7 * B]);
+    // Just past the middle of a step goes to the later line; at 6.4 beats, back to 6.5.
+    await logic.applyEdits(ctx.session, ctx.region, [{ row, change: { tick: Math.round(6.4 * B) } }]);
+    await settle(ctx);
+    const again = ctx.rows().find((r) => r.num === 'C4');
+    expect(logic.quantizeEdits(ctx.session, ctx.region, [again], '4').edits.map((e) => e.change.tick)).toEqual([6.5 * B]);
+  });
+});
+
+describe('settings that outlive an update', () => {
+  it('sends ours when LUNA has none, or only part of them', () => {
+    expect(logic.settingsPlan({ quantize: '8' }, undefined, false)).toBe('push');
+    expect(logic.settingsPlan({ quantize: '8', snap: false }, { quantize: '8' }, false)).toBe('push');
+    expect(logic.settingsPlan({}, undefined, false)).toBe('none');
+  });
+
+  it('takes LUNA\'s copy when it differs, whatever order its keys come back in', () => {
+    expect(logic.settingsPlan({}, { quantize: '8' }, false)).toBe('adopt');
+    expect(logic.settingsPlan({ quantize: '16' }, { quantize: '8' }, false)).toBe('adopt');
+    expect(logic.settingsPlan({ widths: { num: 1, val: 2 } }, { widths: { val: 2, num: 1 } }, false)).toBe('none');
+    expect(logic.settingsPlan({ quantize: '8' }, { quantize: '8', notOurs: 3 }, false)).toBe('none');
+  });
+
+  it('keeps a change not sent yet over LUNA\'s copy', () => {
+    expect(logic.settingsPlan({ quantize: '4' }, { quantize: '16' }, true)).toBe('push');
+  });
+
+  it('ignores a copy that is not an object', () => {
+    expect(logic.settingsPlan({ quantize: '4' }, 'junk', false)).toBe('push');
+    expect(logic.knownSettings(['x'])).toEqual({});
+    expect(logic.knownSettings({ quantize: '8', snap: null, other: 1 })).toEqual({ quantize: '8' });
   });
 });

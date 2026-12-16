@@ -116,7 +116,78 @@ function load(name, fallback, ok) {
 function save(name, value) {
   try {
     localStorage.setItem(KEY(name), JSON.stringify(value));
+    localStorage.setItem(UNSENT, '1');
   } catch {}
+  settingsEdits++;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => pushSettings(), PUSH_MS);
+}
+
+// ---- Settings that outlive an update (AddOnLogic.settingsPlan) -------------------------------
+//
+// localStorage stays the page's working copy (read synchronously at load). Each change is also
+// sent to luna.storage, at most every PUSH_MS since LUNA writes each value to disk at once. A
+// change not sent yet (page hidden, LUNA gone, closed within PUSH_MS) is marked UNSENT and sent
+// at the next connection. When LUNA's copy differs at connection (after an update, the new
+// install's web storage is empty), the page takes it into localStorage and reloads once.
+
+const UNSENT = KEY('settingsUnsent');
+const ADOPTED = KEY('settingsAdopted'); // sessionStorage: this tab already reloaded to adopt
+const PUSH_MS = 500;
+let pushTimer = null;
+let settingsEdits = 0;
+
+function localSettings() {
+  const out = {};
+  for (const name of AddOnLogic.SETTINGS) {
+    try {
+      const raw = localStorage.getItem(KEY(name));
+      if (raw !== null) out[name] = JSON.parse(raw);
+    } catch {}
+  }
+  return out;
+}
+
+async function pushSettings(client = luna) {
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  if (!client) return;
+  const edits = settingsEdits;
+  try {
+    await client.storage.context(AddOnLogic.SETTINGS_CONTEXT).set('settings', localSettings());
+    if (edits === settingsEdits) localStorage.removeItem(UNSENT);
+  } catch {}
+}
+
+/** At connection: agree with LUNA's copy of the settings (see AddOnLogic.settingsPlan). */
+async function syncSettings(client) {
+  let remote;
+  try {
+    remote = await client.storage.context(AddOnLogic.SETTINGS_CONTEXT).get('settings');
+  } catch {
+    return;
+  }
+  if (luna !== client) return;
+  let unsent = false;
+  try {
+    unsent = localStorage.getItem(UNSENT) === '1';
+  } catch {}
+  const plan = AddOnLogic.settingsPlan(localSettings(), remote, unsent);
+  let adopted = false;
+  try {
+    adopted = sessionStorage.getItem(ADOPTED) === '1';
+    if (plan !== 'adopt') sessionStorage.removeItem(ADOPTED);
+  } catch {}
+  // Adopted once already in this tab and still not equal: keep ours rather than reload again.
+  if (plan === 'push' || (plan === 'adopt' && adopted)) return pushSettings(client);
+  if (plan !== 'adopt') return;
+  try {
+    for (const [name, value] of Object.entries(AddOnLogic.knownSettings(remote))) localStorage.setItem(KEY(name), JSON.stringify(value));
+    sessionStorage.setItem(ADOPTED, '1');
+  } catch {
+    return;
+  }
+  location.reload();
 }
 
 function setStatus(text) {
@@ -1687,13 +1758,13 @@ function wireCatch() {
 
 // ---- Grid and Snap ---------------------------------------------------------------------------
 
-/** Read LUNA's GRID and SNAP from its main context (`grid_modifier`, `grid_adaptive` are untyped). */
+/** Read LUNA's GRID and SNAP from its main context (`grid_adaptive` is untyped). */
 function readLunaGrid() {
   const ctx = session?.context;
   if (!ctx) return null;
   return AddOnLogic.lunaGrid({
     grid: ctx.grid.value,
-    modifier: ctx.property('grid_modifier').value,
+    modifier: ctx.gridModifier.value,
     adaptive: ctx.property('grid_adaptive').value,
     enable: ctx.gridEnable.value,
   });
@@ -2005,7 +2076,7 @@ async function bindSession() {
   }
   lastPlayheadTick = null;
   // LUNA's GRID and SNAP, for Follow LUNA.
-  for (const prop of [ctx.grid, ctx.gridEnable, ctx.property('grid_modifier'), ctx.property('grid_adaptive')]) {
+  for (const prop of [ctx.grid, ctx.gridEnable, ctx.gridModifier, ctx.property('grid_adaptive')]) {
     keep(prop.onChange(lunaGridChanged));
   }
   lunaGridChanged();
@@ -2042,6 +2113,7 @@ async function start() {
     return;
   }
   luna = client;
+  syncSettings(client).catch(() => {});
   midiInput = new Luna.MidiInput(luna);
   luna.midiDevices.load().then(() => {
     if (luna === client) {
@@ -2112,6 +2184,8 @@ async function suspend() {
   keys = null;
   const client = luna;
   luna = null;
+  // A settings change still waiting for its timer goes to LUNA before the connection closes.
+  const flush = pushTimer ? pushSettings(client) : null;
   session = null;
   region = null;
   allRows = [];
@@ -2133,6 +2207,7 @@ async function suspend() {
   $('message').hidden = true;
   setStatus('paused (hidden)');
   try {
+    await flush;
     await client?.close();
   } catch {}
 }

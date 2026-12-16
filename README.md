@@ -7,10 +7,23 @@ the Event List in Logic Pro 9: notes, Control (CC), Pitch Bend, Aftertouch, Poly
 and Program changes, sorted by position, edited in place. Every edit, of one row or many, is
 one undo step in LUNA (Cmd+Z).
 
-Requires LUNA 3.1.2 or later. Opens in the browser panel beside the Timeline, or in its own
-window.
+Requires LUNA 3.1.3 or later (version 1.0.2 runs on LUNA 3.1.2). Opens in the browser panel
+beside the Timeline, or in its own window.
 
 ![MIDI List Editor 1.0.2: MIDI In on, the type filters, a muted note, Sustain named in Length/Info](docs/announce-1.0.2.png)
+
+## What's new in 1.0.3
+
+- **Settings survive updates.** Columns, filters, Display, Division, Quantize and MIDI In
+  settings are now also kept in LUNA's preferences on this computer, so the next update keeps
+  them. (The step from 1.0.2 to 1.0.3 still starts from the defaults: 1.0.2 kept them only in
+  the install's own storage.)
+- **Quantize uses LUNA's own grid lines.** Same results in 4/4; in odd meters (7/8 at 1/4) a
+  note just before the bar line now goes to the bar line, as in LUNA.
+- **Follow LUNA** understands LUNA 3.1.3's grids: Ruler is treated like Adaptive (1/64), Swing
+  like Triplet.
+- Built on LUNA Builder SDK 3.1.3, which no longer streams meters to the page: about a quarter
+  of the messages at rest.
 
 ## What's new in 1.0.2
 
@@ -51,7 +64,8 @@ window.
   with dots (`2. 1. 2. 228`, `2. 1. 468`). Typed positions take either form.
 - **Quantize**: choose a value (1/4 to 1/64, or 1/4 to 1/32 triplets) and press **Q** (or the
   Q key) to snap the selected notes' starts to that grid, keeping their lengths. One undo
-  step. The grid starts again at each bar; other events are not quantized.
+  step. The grid is LUNA's own: it starts again at each bar, and a bar line is always a grid
+  line; other events are not quantized.
 - **Division and Snap**
   - The step for arrows and drags uses exactly LUNA's GRID values (Bar, Beat, 1/2 … 1/64),
     with Dotted and Triplet.
@@ -142,7 +156,7 @@ window.
 
 ## Known limits
 
-These come from what LUNA and its SDK let an Add On do (LUNA 3.1.2, SDK 3.1.2):
+These come from what LUNA and its SDK let an Add On do (LUNA 3.1.3, SDK 3.1.3):
 
 - **The number and channel of a CC, and the channel of other events, cannot be changed after
   creation.** For events, only Position and Val can be edited. To change a CC's number,
@@ -160,8 +174,8 @@ These come from what LUNA and its SDK let an Add On do (LUNA 3.1.2, SDK 3.1.2):
   undo steps: LUNA rewrites the note, then it is muted again.
 - With MIDI In, LUNA also plays the notes (and the encoder's CC) on the selected instrument
   track, as Logic does: you hear what you play, and nothing is recorded unless LUNA records.
-- Reinstalling or updating the Add On resets its remembered settings: LUNA gives each install
-  fresh storage.
+- Settings are kept in LUNA's preferences, on this computer only. Removing the Add On leaves
+  them there; reinstalling it finds them again.
 - Tested on macOS. Not yet tested on Windows.
 
 Found a bug or a limit not listed here? Open an
@@ -212,8 +226,22 @@ Aftertouch, Poly Aftertouch et Program, triés par position et modifiables sur p
 modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation dans LUNA
 (Cmd+Z).
 
-Nécessite LUNA 3.1.2 ou plus récent. S'ouvre dans le panneau à côté de la Timeline, ou dans
-sa propre fenêtre.
+Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
+dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
+
+## Nouveautés de la 1.0.3
+
+- **Les réglages survivent aux mises à jour.** Colonnes, filtres, Display, Division, Quantize
+  et réglages MIDI In sont aussi gardés dans les préférences de LUNA sur cet ordinateur : la
+  prochaine mise à jour les conserve. (Le passage de 1.0.2 à 1.0.3 repart quand même des
+  valeurs par défaut : la 1.0.2 ne les gardait que dans le stockage de son installation.)
+- **Quantize utilise les lignes de la grille de LUNA.** Mêmes résultats en 4/4 ; dans les
+  mesures impaires (7/8 à la noire), une note juste avant la barre de mesure va maintenant sur
+  la barre, comme dans LUNA.
+- **Follow LUNA** comprend les grilles de LUNA 3.1.3 : Ruler est traité comme Adaptive (1/64),
+  Swing comme Triplet.
+- Basé sur le LUNA Builder SDK 3.1.3, qui n'envoie plus les vumètres à la page : environ quatre
+  fois moins de messages au repos.
 
 ## Nouveautés de la 1.0.2
 
@@ -257,8 +285,9 @@ sa propre fenêtre.
   mêmes avec des points (`2. 1. 2. 228`, `2. 1. 468`). La saisie accepte les deux formes.
 - **Quantize** : choisissez une valeur (1/4 à 1/64, ou triolets de 1/4 à 1/32) et appuyez sur
   **Q** (ou la touche Q) pour caler le début des notes sélectionnées sur cette grille, en
-  gardant leur durée. Une seule étape d'annulation. La grille repart à chaque mesure ; les
-  autres événements ne sont pas quantifiés.
+  gardant leur durée. Une seule étape d'annulation. C'est la grille de LUNA : elle repart à
+  chaque mesure, et une barre de mesure est toujours une ligne de la grille ; les autres
+  événements ne sont pas quantifiés.
 - **Division et Snap**
   - Le pas des flèches et des glissements reprend exactement les valeurs du GRID de LUNA
     (Bar, Beat, 1/2 … 1/64), avec Dotted et Triplet.
@@ -356,7 +385,7 @@ sa propre fenêtre.
 
 ## Limites connues
 
-Elles viennent de ce que LUNA et son SDK permettent à un Add On (LUNA 3.1.2, SDK 3.1.2) :
+Elles viennent de ce que LUNA et son SDK permettent à un Add On (LUNA 3.1.3, SDK 3.1.3) :
 
 - **Le numéro et le canal d'un CC, et le canal des autres événements, ne sont pas modifiables
   après création.** Pour les événements, seules la Position et la valeur Val sont
@@ -377,8 +406,8 @@ Elles viennent de ce que LUNA et son SDK permettent à un Add On (LUNA 3.1.2, SD
 - Avec MIDI In, LUNA joue aussi les notes (et le CC de l'encodeur) sur la piste d'instrument
   sélectionnée, comme Logic : vous entendez ce que vous jouez, et rien n'est enregistré tant
   que LUNA n'enregistre pas.
-- Réinstaller ou mettre à jour l'Add On remet à zéro ses réglages mémorisés : LUNA donne un
-  stockage neuf à chaque installation.
+- Les réglages sont gardés dans les préférences de LUNA, sur cet ordinateur seulement.
+  Supprimer l'Add On les y laisse ; le réinstaller les retrouve.
 - Testé sur macOS. Pas encore testé sur Windows.
 
 Un bug, ou une limite qui manque ici ? Ouvrez une

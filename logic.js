@@ -115,13 +115,16 @@ const AddOnLogic = {
 
   /**
    * The grid LUNA's GRID and SNAP name, from its main context's `grid`, `grid_modifier`,
-   * `grid_adaptive` and `grid_enable`: { grid, snap, adaptive }. Adaptive uses 1/64.
+   * `grid_adaptive` and `grid_enable`: { grid, snap, adaptive }. Adaptive uses 1/64, and so does
+   * `ruler`, LUNA 3.1.3's grid that follows the zoom and has no lines of its own (fact 273).
+   * `swing` spaces lines as triplet does in LUNA as shipped, so it reads as triplet.
    */
   lunaGrid({ grid, modifier, adaptive, enable }) {
+    const follows = !!adaptive || grid === 'ruler';
     return {
-      grid: adaptive ? { ...AddOnLogic.ADAPTIVE_GRID } : AddOnLogic.toGrid({ value: grid, modifier }),
+      grid: follows ? { ...AddOnLogic.ADAPTIVE_GRID } : AddOnLogic.toGrid({ value: grid, modifier: modifier === 'swing' ? 'triplet' : modifier }),
       snap: enable !== false,
-      adaptive: !!adaptive,
+      adaptive: follows,
     };
   },
 
@@ -1183,15 +1186,29 @@ const AddOnLogic = {
   },
 
   /**
-   * The edits that quantize `rows`: each note's start moves to the nearest grid line, counted
-   * from the start of its bar (so a change of time signature restarts the grid), and keeps its
-   * length, as Logic's Q does. Events and notes already on the grid are left alone; a note the
-   * grid would push out of the region is kept where it is (counted in `outside`).
-   * Resolves nothing: give the edits to applyEdits (one undo entry).
+   * A Quantize value as LUNA's grid names it (fact 273): '16' is `1_16`, '12' (1/8 triplet) is
+   * `1_8` triplet. Null for Off.
+   */
+  quantizeGrid(value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n <= 0) return null;
+    const triplet = n % 3 === 0;
+    return { grid: `1_${triplet ? (n * 2) / 3 : n}`, modifier: triplet ? 'triplet' : 'normal' };
+  },
+
+  /**
+   * The edits that quantize `rows`: each note's start moves to the nearest line of LUNA's own
+   * grid (Timeline.gridTicks, as LUNA's Quantize uses it), and keeps its length, as Logic's Q
+   * does. As in LUNA, the lines start again at every bar and the last step of a bar is cut short
+   * at the next bar line, so in an odd meter (7/8 at 1/4) a note just before the bar line goes
+   * to the bar line. Halfway between two lines goes to the later one. Events and notes already
+   * on the grid are left alone; a note the grid would push out of the region is kept where it
+   * is (counted in `outside`). Resolves nothing: give the edits to applyEdits (one undo entry).
    */
   quantizeEdits(session, region, rows, value) {
     const step = AddOnLogic.quantizeTicks(value);
-    if (!step) throw new EditError('Quantize: choose a value in the Quantize menu first');
+    const g = AddOnLogic.quantizeGrid(value);
+    if (!step || !g) throw new EditError('Quantize: choose a value in the Quantize menu first');
     const timeline = session.musical.timeline;
     const from = region.segment.start.value;
     const to = region.segment.stop.value;
@@ -1199,8 +1216,17 @@ const AddOnLogic = {
     const edits = [];
     let outside = 0;
     for (const r of notes) {
-      const { barStart } = AddOnLogic.meterAt(timeline, r.tick);
-      const tick = barStart + Math.round((r.tick - barStart) / step) * step;
+      // The lines within a step on either side: the nearest one is among them.
+      const lines = timeline.gridTicks(Math.max(0, r.tick - step), r.tick + step + 1, g.grid, g.modifier);
+      let tick = r.tick;
+      let best = Infinity;
+      for (const line of lines) {
+        const d = Math.abs(line - r.tick);
+        if (d < best || (d === best && line > tick)) {
+          best = d;
+          tick = line;
+        }
+      }
       if (tick === r.tick) continue;
       if (tick < from || tick >= to) {
         outside++;
@@ -1680,6 +1706,56 @@ const AddOnLogic = {
   /** Rows whose type is not hidden. SysEx has no button and always shows. */
   visibleRows(rows, hidden) {
     return rows.filter((r) => !hidden.has(r.type));
+  },
+
+  // ---- Settings that outlive an update ---------------------------------------------------------
+  //
+  // An update of the Add On starts with empty web storage (docs/MANIFEST.md, "Keeping data across
+  // updates"). The page keeps reading and writing its settings in localStorage, as before, and
+  // mirrors them as one object, `settings`, in luna.storage.context(SETTINGS_CONTEXT), kept in
+  // LUNA's preferences on this computer.
+
+  /** The luna.storage context: the Add On's id. */
+  SETTINGS_CONTEXT: 'com.denisb3142.midi-list-editor',
+
+  /** The remembered settings, by their localStorage name. */
+  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths'],
+
+  /** JSON with object keys sorted, to compare values whatever order LUNA gives their keys back in. */
+  stableJson(value) {
+    const sort = (v) => {
+      if (Array.isArray(v)) return v.map(sort);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])]));
+      return v;
+    };
+    return JSON.stringify(sort(value));
+  },
+
+  /**
+   * What to do once connected, from this page's settings (`local`), LUNA's copy (`remote`, the
+   * stored object or undefined) and whether a local change has not reached LUNA yet (`unsent`):
+   * - 'push': LUNA's copy is missing, older or partial: send ours.
+   * - 'adopt': LUNA's copy differs (an update, or another install wrote it): take it.
+   * - 'none': they agree.
+   * A change made here that has not reached LUNA yet always wins.
+   */
+  settingsPlan(local, remote, unsent) {
+    const names = AddOnLogic.SETTINGS;
+    const has = (o, n) => Object.prototype.hasOwnProperty.call(o, n) && o[n] !== undefined && o[n] !== null;
+    const anyLocal = names.some((n) => has(local, n));
+    if (unsent) return 'push';
+    if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return anyLocal ? 'push' : 'none';
+    const differs = names.some((n) => has(remote, n) && AddOnLogic.stableJson(remote[n]) !== AddOnLogic.stableJson(local[n]));
+    if (differs) return 'adopt';
+    return names.some((n) => has(local, n) && !has(remote, n)) ? 'push' : 'none';
+  },
+
+  /** The known settings of LUNA's copy, without anything else stored beside them. */
+  knownSettings(remote) {
+    const out = {};
+    if (!remote || typeof remote !== 'object' || Array.isArray(remote)) return out;
+    for (const n of AddOnLogic.SETTINGS) if (remote[n] !== undefined && remote[n] !== null) out[n] = remote[n];
+    return out;
   },
 };
 
