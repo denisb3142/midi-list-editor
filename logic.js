@@ -54,6 +54,11 @@ const CC_NAMES = {
   120: 'All Sound Off', 121: 'Reset Controllers', 122: 'Local Control', 123: 'All Notes Off',
   124: 'Omni Off', 125: 'Omni On', 126: 'Mono On', 127: 'Poly On',
 };
+// Shorter names, for the CC shortcut buttons.
+const CC_SHORT = {
+  1: 'Mod', 4: 'Foot', 5: 'Porta T', 7: 'Vol', 11: 'Expr', 64: 'Sust', 65: 'Porta', 66: 'Sost', 67: 'Soft',
+  71: 'Reso', 72: 'Release', 73: 'Attack', 75: 'Decay',
+};
 
 const AddOnLogic = {
   EditError,
@@ -1661,17 +1666,55 @@ const AddOnLogic = {
     return Array.from({ length: 128 }, (_, n) => ({ value: n, label: CC_NAMES[n] ? `${n} ${CC_NAMES[n]}` : `${n}` }));
   },
 
+  // ---- CC shortcuts ----------------------------------------------------------------------------
+  //
+  // The row of CC buttons beside the type buttons. They have no state of their own: a button is
+  // lit when its number is in the CC filter (`advanced.cc`), the list More filters shows too.
+
+  /** The CC numbers of the shortcut buttons, until the user replaces some. */
+  DEFAULT_CC_SHORTCUTS: [1, 2, 7, 10, 11, 64],
+
+  /** Whether `v` is a usable set of shortcuts: as many as the default, each a CC number, no repeat. */
+  isCcShortcuts(v) {
+    return Array.isArray(v) && v.length === AddOnLogic.DEFAULT_CC_SHORTCUTS.length && new Set(v).size === v.length && v.every((n) => Number.isInteger(n) && n >= 0 && n <= 127);
+  },
+
+  /** A CC number on a button: "Mod", "Cutoff", or "CC 20" when no name is short enough. */
+  ccShortName(cc) {
+    const name = CC_SHORT[cc] ?? CC_NAMES[cc];
+    return name && name.length <= 7 ? name : `CC ${cc}`;
+  },
+
+  /** The shortcuts with button `index` showing `cc`; a number another button has swaps places. */
+  replaceCcShortcut(list, index, cc) {
+    const out = [...list];
+    const other = out.indexOf(cc);
+    if (other >= 0) out[other] = out[index];
+    out[index] = cc;
+    return out;
+  },
+
+  /**
+   * The CC filter once `cc` is switched on or off. From All (`null`), switching one on shows it
+   * alone; switching the last one off goes back to All.
+   */
+  toggleCc(list, cc) {
+    const next = new Set(list ?? []);
+    if (!next.delete(cc)) next.add(cc);
+    return next.size ? AddOnLogic.normalizeChoice([...next], 127) : null;
+  },
+
   // ---- Filters ---------------------------------------------------------------------------------
 
-  /** The Event List's filter buttons, in Logic's order. */
+  /** The Event List's filter buttons, in Logic's order: the full name, and the button's short one. */
   FILTERS: [
-    { type: 'note', label: 'Notes' },
-    { type: 'control', label: 'Control' },
-    { type: 'aftertouch', label: 'Aftertouch' },
-    { type: 'polyat', label: 'Poly AT' },
-    { type: 'pitchbend', label: 'Pitch Bend' },
-    { type: 'program', label: 'Program' },
-    { type: 'sysex', label: 'SysEx' },
+    { type: 'note', label: 'Notes', short: 'Notes' },
+    { type: 'control', label: 'Control', short: 'Ctrl' },
+    { type: 'aftertouch', label: 'Aftertouch', short: 'AT' },
+    { type: 'polyat', label: 'Poly AT', short: 'Poly' },
+    { type: 'pitchbend', label: 'Pitch Bend', short: 'Bend' },
+    { type: 'program', label: 'Program', short: 'Prog' },
+    { type: 'sysex', label: 'SysEx', short: 'SysEx' },
   ],
 
   /**
@@ -1719,7 +1762,7 @@ const AddOnLogic = {
   SETTINGS_CONTEXT: 'com.denisb3142.midi-list-editor',
 
   /** The remembered settings, by their localStorage name. */
-  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths'],
+  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths', 'ccShortcuts'],
 
   /** JSON with object keys sorted, to compare values whatever order LUNA gives their keys back in. */
   stableJson(value) {

@@ -94,7 +94,7 @@ describe('MIDI List Editor: filters, selection, group edits', () => {
 
   it('lights the filter buttons of the types in the region', () => {
     const lit = [...$('filters').querySelectorAll('button')].map((b) => [b.textContent, b.classList.contains('present')]);
-    expect(lit).toEqual([['Notes', true], ['Control', true], ['Aftertouch', true], ['Poly AT', false], ['Pitch Bend', false], ['Program', false], ['SysEx', false]]);
+    expect(lit).toEqual([['Notes', true], ['Ctrl', true], ['AT', true], ['Poly', false], ['Bend', false], ['Prog', false], ['SysEx', false]]);
     expect([...$('filters').querySelectorAll('button')].every((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
   });
 

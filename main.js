@@ -49,6 +49,8 @@ let hidden = new Set(load('hidden', [], Array.isArray));
 // "More filters": CC number, channel, note range, Val range, locators only. Remembered.
 let advanced = AddOnLogic.normalizeAdvanced(load('advanced', null, (v) => v && typeof v === 'object'));
 let compiled = AddOnLogic.compileAdvanced(advanced);
+// The CC numbers on the shortcut buttons, remembered.
+let ccShortcuts = load('ccShortcuts', AddOnLogic.DEFAULT_CC_SHORTCUTS, AddOnLogic.isCcShortcuts);
 // Copied rows (Cmd+C): clipboard items with offsets from the first row; kept while the page is open.
 let clipboard = null;
 // Catch (as in Logic): scroll the list to keep the playhead line in view. A manual scroll or an
@@ -221,11 +223,12 @@ function renderFilters() {
     btn.setAttribute('aria-pressed', String(!hidden.has(type)));
     // The tooltip says what the look says: in the region or not, shown or hidden.
     const label = btn.dataset.label ?? btn.textContent;
-    const where = present.has(type) ? 'in this region' : 'not in this region (grey)';
+    const where = present.has(type) ? 'in this region' : 'not in this region';
     btn.title = hidden.has(type)
-      ? `${label}: hidden (struck through), ${where}. Click to show.`
-      : `${label}: shown, ${where}. Click to hide.`;
+      ? `${label}: hidden (grey), ${where}. Click to show.`
+      : `${label}: shown (${present.has(type) ? 'yellow' : 'yellow outline'}), ${where}. Click to hide.`;
   }
+  paintCcShortcuts();
 }
 
 function showEmpty(message) {
@@ -975,14 +978,153 @@ function paintAdvanced() {
   $('locFilter').checked = advanced.locators;
   $('moreCount').textContent = compiled.count ? ` (${compiled.count})` : '';
   $('more').classList.toggle('active', compiled.count > 0);
+  paintCcShortcuts();
+}
+
+/**
+ * The one way the CC filter changes, from the shortcut buttons and from the list alike. `reveal`:
+ * the user asked to see Controls, so the Ctrl button comes back on if it was off.
+ */
+function setCcFilter(cc, reveal) {
+  if (reveal && hidden.delete('control')) save('hidden', [...hidden]);
+  advanced = { ...advanced, cc };
+  advancedChanged();
+}
+
+// ---- CC shortcuts ----------------------------------------------------------------------------
+
+/** Light the buttons from the CC filter and the Ctrl button; they keep no state of their own. */
+function paintCcShortcuts() {
+  const row = $('ccShortcuts');
+  const { cc } = advanced;
+  const off = hidden.has('control');
+  const offText = off ? ' Control is hidden: a click shows it again.' : '';
+  const inRegion = new Set(allRows.filter((r) => r.type === 'control').map((r) => r.data1));
+  const all = $('ccAll');
+  if (!all) return;
+  all.setAttribute('aria-pressed', String(cc === null));
+  all.classList.toggle('present', !off);
+  all.title = `Every Control number${cc === null ? ' is shown' : ': click to show them all'}.${offText}`;
+  row.querySelectorAll('button[data-index]').forEach((btn, i) => {
+    const n = ccShortcuts[i];
+    const on = cc !== null && cc.includes(n);
+    btn.dataset.cc = String(n);
+    btn.textContent = AddOnLogic.ccShortName(n);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('present', !off);
+    const name = AddOnLogic.ccName(n);
+    const full = name === `CC ${n}` ? name : `CC ${n} ${name}`;
+    btn.setAttribute('aria-label', full);
+    btn.title = `${full}: ${inRegion.has(n) ? 'in this region' : 'none in this region'}. Click to ${on ? 'take it out of' : 'add it to'} the Controls shown.${offText} Right-click to put another CC here.`;
+  });
+  // Numbers chosen in the list that have no button here, or None.
+  const extra = cc === null ? [] : cc.filter((n) => !ccShortcuts.includes(n));
+  const chip = $('ccExtra');
+  chip.hidden = !(extra.length || cc?.length === 0);
+  chip.textContent = extra.length ? `+${extra.length}` : 'None';
+  chip.title = extra.length ? `Also shown: CC ${extra.join(', ')}. Click to open More filters.` : 'No Control is shown (None, in More filters). Click to open More filters.';
+}
+
+function wireCcShortcuts() {
+  const row = $('ccShortcuts');
+  const button = (props) => row.appendChild(Object.assign(document.createElement('button'), { type: 'button', ...props }));
+  row.appendChild(Object.assign(document.createElement('span'), { className: 'lab', textContent: 'CC' }));
+  button({ id: 'ccAll', textContent: 'All' }).addEventListener('click', () => setCcFilter(null, true));
+  ccShortcuts.forEach((_, i) => {
+    const btn = button({});
+    btn.dataset.index = String(i);
+    btn.addEventListener('click', () => {
+      const n = ccShortcuts[i];
+      const on = advanced.cc?.includes(n) ?? false;
+      // Lit while Control is hidden: the click brings Control back, it does not drop the number.
+      setCcFilter(on && hidden.has('control') ? advanced.cc : AddOnLogic.toggleCc(advanced.cc, n), !on || hidden.has('control'));
+    });
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openShortcutMenu(i, btn);
+    });
+  });
+  button({ id: 'ccExtra', hidden: true }).addEventListener('click', () => ($('more').open = true));
+
+  const menu = $('shortcutMenu');
+  document.addEventListener('mousedown', (e) => {
+    if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true;
+  });
+  window.addEventListener('resize', () => (menu.hidden = true));
+  menu.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // the menu's own keys: not the table's, not LUNA's shortcuts
+    if (e.key !== 'Escape') return;
+    const index = menu.dataset.index;
+    menu.hidden = true;
+    row.querySelector(`button[data-index="${index}"]`)?.focus();
+  });
+}
+
+/** The menu that puts another CC on button `index`. The filter itself does not change. */
+function openShortcutMenu(index, btn) {
+  const menu = $('shortcutMenu');
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const setShortcuts = (list) => {
+    ccShortcuts = list;
+    save('ccShortcuts', ccShortcuts);
+    menu.hidden = true;
+    paintCcShortcuts();
+    btn.focus();
+  };
+  const choose = (cc) => setShortcuts(AddOnLogic.replaceCcShortcut(ccShortcuts, index, cc));
+  const current = ccShortcuts[index];
+
+  const form = el('form', {});
+  const input = el('input', { type: 'text', placeholder: '0-127', spellcheck: false });
+  input.setAttribute('aria-label', 'CC number');
+  form.append(input, el('button', { type: 'submit', textContent: 'Set' }));
+  input.addEventListener('input', () => input.classList.remove('invalid'));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    try {
+      choose(AddOnLogic.parseCcNumber(input.value));
+    } catch (err) {
+      input.classList.add('invalid');
+      input.title = err.message;
+      input.focus();
+    }
+  });
+
+  const list = el('div', { className: 'list' });
+  const { present, common, others } = AddOnLogic.ccMenu(allRows);
+  for (const [title, items] of [['In this region', present], ['Common', common], ['Other named CCs', others]]) {
+    const usable = items.filter(({ cc }) => cc !== current);
+    if (!usable.length) continue;
+    list.appendChild(el('div', { className: 'group', textContent: title }));
+    for (const { cc, label } of usable) {
+      const item = el('button', { type: 'button', textContent: label });
+      item.dataset.cc = String(cc);
+      item.appendChild(el('span', { className: 'n', textContent: String(cc) }));
+      item.addEventListener('click', () => choose(cc));
+      list.appendChild(item);
+    }
+  }
+  const reset = el('button', { type: 'button', id: 'shortcutReset', textContent: 'Restore default shortcuts' });
+  reset.addEventListener('click', () => setShortcuts([...AddOnLogic.DEFAULT_CC_SHORTCUTS]));
+  menu.replaceChildren(el('div', { className: 'title', textContent: `Replace "${AddOnLogic.ccShortName(current)}" (CC ${current}) with` }), form, list, reset);
+  menu.dataset.index = String(index);
+  menu.hidden = false;
+  // Under the button, kept inside the panel.
+  const at = btn.getBoundingClientRect();
+  const box = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(at.left, window.innerWidth - box.width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(at.bottom + 3, window.innerHeight - box.height - 4))}px`;
+  input.focus();
 }
 
 /**
  * A menu of checkboxes for a multiple choice (the CC and channel filters): the closed menu reads
  * "CC (2)"; open, All and None, then one checkbox per value. `onChange(list)` gets `null` for All
- * (no filter), `[]` for None, or the chosen values.
+ * (no filter), `[]` for None, or the chosen values. With `pick`, All leaves the boxes empty (its
+ * button is lit instead): the first box ticked is then shown alone, and unticking the last one is
+ * All again, as the CC shortcuts do.
  */
-function multiChoice(root, { name, options, onChange }) {
+function multiChoice(root, { name, options, onChange, pick = false }) {
   const values = options.map((o) => o.value);
   root.classList.add('multi');
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'multi-btn' });
@@ -1010,7 +1152,11 @@ function multiChoice(root, { name, options, onChange }) {
     current = chosen;
     button.textContent = AddOnLogic.choiceLabel(name, chosen);
     root.classList.toggle('active', chosen !== null);
-    for (const [v, box] of boxes) box.checked = chosen === null || chosen.includes(v);
+    for (const [v, box] of boxes) box.checked = chosen === null ? !pick : chosen.includes(v);
+    if (pick) {
+      all.setAttribute('aria-pressed', String(chosen === null));
+      none.setAttribute('aria-pressed', String(chosen?.length === 0));
+    }
   };
   const close = () => {
     pop.hidden = true;
@@ -1020,10 +1166,11 @@ function multiChoice(root, { name, options, onChange }) {
     pop.hidden = !pop.hidden;
     button.setAttribute('aria-expanded', String(!pop.hidden));
   });
-  all.addEventListener('click', () => onChange(null));
+  all.addEventListener('click', () => onChange(null, true));
   none.addEventListener('click', () => onChange([]));
   list.addEventListener('change', (e) => {
     const v = Number(e.target.value);
+    if (pick) return onChange(AddOnLogic.toggleCc(current, v), e.target.checked);
     const chosen = new Set(current === null ? values : current);
     if (e.target.checked) chosen.add(v);
     else chosen.delete(v);
@@ -1049,10 +1196,8 @@ function wireAdvanced() {
   ccMulti = multiChoice($('ccFilter'), {
     name: 'CC',
     options: AddOnLogic.ccOptions(),
-    onChange: (cc) => {
-      advanced = { ...advanced, cc };
-      advancedChanged();
-    },
+    pick: true,
+    onChange: (cc, reveal = false) => setCcFilter(cc, reveal),
   });
   chMulti = multiChoice($('chFilter'), {
     name: 'Channel',
@@ -1597,11 +1742,12 @@ function wireTable() {
   });
 
   const filters = $('filters');
-  for (const { type, label } of AddOnLogic.FILTERS) {
+  for (const { type, label, short } of AddOnLogic.FILTERS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.type = type;
-    btn.textContent = label;
+    btn.textContent = short;
+    btn.setAttribute('aria-label', label);
     btn.title = `Show or hide ${label}`;
     btn.dataset.label = label;
     btn.addEventListener('click', () => {
@@ -1615,6 +1761,7 @@ function wireTable() {
     });
     filters.appendChild(btn);
   }
+  wireCcShortcuts();
   renderFilters();
 
   $('snap').addEventListener('click', () => {

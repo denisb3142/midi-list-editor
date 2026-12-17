@@ -10,7 +10,22 @@ one undo step in LUNA (Cmd+Z).
 Requires LUNA 3.1.3 or later (version 1.0.2 runs on LUNA 3.1.2). Opens in the browser panel
 beside the Timeline, or in its own window.
 
-![MIDI List Editor 1.0.2: MIDI In on, the type filters, a muted note, Sustain named in Length/Info](docs/announce-1.0.2.png)
+![MIDI List Editor 1.0.4: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes and Modulation events](screenshot.png)
+
+## What's new in 1.0.4
+
+- **Compact filters.** The event type buttons are small, with short names (Notes, Ctrl, AT, Poly,
+  Bend, Prog, SysEx), and fit with the CC shortcuts on one or two lines, depending on the
+  panel's width.
+- **CC shortcuts**: Mod (1), Breath (2), Vol (7), Pan (10), Expr (11) and Sust (64), several at
+  once if you like. They are always in step with the CC list of More filters: click Mod and
+  CC 1 is ticked in the list, and the other way round.
+- **Your own shortcuts.** Right-click a shortcut to put another CC there. Your choice is
+  remembered, across updates too.
+- **Buttons easier to read when off**: lighter grey, a visible border and near-white text. A
+  yellow outline means the type is shown but the region has none.
+- In the CC list, "All" now leaves the boxes empty: tick a CC to show it alone.
+- In a narrow panel, the MIDI In controls now wrap instead of running off the edge.
 
 ## What's new in 1.0.3
 
@@ -82,16 +97,18 @@ beside the Timeline, or in its own window.
 - **Copy, paste, duplicate**: Cmd+C, Cmd+V (pastes at the playhead, keeping the spacing),
   Cmd+D (duplicates just after the selection).
 - **Filters**
-  - One button per event type, as a grid: Notes, Control, Aftertouch, Poly AT, Pitch Bend,
-    Program, SysEx. Click a button to hide its type, click again to show it; this choice is
-    remembered. A button tells two things at once:
-    - **yellow**: the type is in the region shown, and shown;
-    - **grey**: the type is not in this region (a region with only notes has every button
-      grey but Notes). It lights up as soon as the region holds such an event;
-    - **struck through**: the type is hidden by its button, whether it is in the region or
-      not. If Notes itself is struck through, the list says "Every type in this region is
-      hidden by the filters": click Notes to show them again.
-    Hover a button to read its state.
+  - One button per event type, on one line when it fits: Notes, Ctrl (Control), AT (Aftertouch), Poly (Poly
+    AT), Bend (Pitch Bend), Prog (Program), SysEx. Click a button to hide its type, click again
+    to show it; this choice is remembered.
+    - **yellow**: the type is shown, and the region has some;
+    - **yellow outline**: the type is shown, but the region has none;
+    - **grey**: the type is hidden by its button.
+    Hover a button to read its full name and state.
+  - **CC shortcuts**: Mod (1), Breath (2), Vol (7), Pan (10), Expr (11), Sust (64). Click one to
+    show only that CC, then others to add them; "All" shows every CC again. They are the same
+    filter as the CC list of More filters, so each follows the other; "+2" means two more CCs
+    are chosen in that list. Other event types are not affected.
+    Right-click a shortcut to put another CC there; your choice is remembered.
   - **More filters**: CC numbers, MIDI channels, note range, Val range, and "Locators only".
     The CC and channel menus take several values at once (for example Modulation + Sustain),
     with All and None; the closed menu shows how many are chosen ("CC (2)"). The filters
@@ -229,6 +246,22 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 
+## Nouveautés de la 1.0.4
+
+- **Filtres compacts.** Les boutons des types d'événements sont petits, avec des noms courts
+  (Notes, Ctrl, AT, Poly, Bend, Prog, SysEx), et tiennent avec les raccourcis CC sur une ou
+  deux lignes selon la largeur du panneau.
+- **Raccourcis CC** : Mod (1), Breath (2), Vol (7), Pan (10), Expr (11) et Sust (64), plusieurs
+  à la fois si besoin. Ils sont toujours synchronisés avec la liste CC de More filters :
+  cliquer sur Mod coche le CC 1 dans la liste, et inversement.
+- **Vos propres raccourcis.** Clic droit sur un raccourci pour y mettre un autre CC. Votre
+  choix est mémorisé, y compris après une mise à jour.
+- **Boutons inactifs plus lisibles** : gris plus clair, bordure visible et texte presque blanc.
+  Un contour jaune signale un type affiché mais absent de la région.
+- Dans la liste CC, « All » laisse maintenant les cases vides : cochez un CC pour n'afficher
+  que lui.
+- Dans un panneau étroit, les réglages MIDI In passent à la ligne au lieu de dépasser du bord.
+
 ## Nouveautés de la 1.0.3
 
 - **Les réglages survivent aux mises à jour.** Colonnes, filtres, Display, Division, Quantize
@@ -304,17 +337,18 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 - **Copier, coller, dupliquer** : Cmd+C, Cmd+V (colle à la position du playhead en gardant
   les écarts entre lignes), Cmd+D (duplique juste après la sélection).
 - **Filtres**
-  - Un bouton par type d'événement, en grille : Notes, Control, Aftertouch, Poly AT, Pitch
-    Bend, Program, SysEx. Un clic sur un bouton masque son type, un second clic le réaffiche ;
-    ce choix est mémorisé. Un bouton indique deux choses à la fois :
-    - **jaune** : le type est présent dans la région affichée, et affiché ;
-    - **gris** : le type est absent de cette région (dans une région qui ne contient que des
-      notes, tous les boutons sont gris sauf Notes). Il s'allume dès que la région contient
-      un tel événement ;
-    - **barré** : le type est masqué par son bouton, qu'il soit présent dans la région ou non.
-      Si Notes lui-même est barré, la liste indique « Every type in this region is hidden by
-      the filters » : cliquez sur Notes pour les réafficher.
-    Survolez un bouton pour lire son état.
+  - Un bouton par type d'événement, sur une ligne si la place le permet : Notes, Ctrl (Control), AT (Aftertouch),
+    Poly (Poly AT), Bend (Pitch Bend), Prog (Program), SysEx. Un clic sur un bouton masque son
+    type, un second clic le réaffiche ; ce choix est mémorisé.
+    - **jaune** : le type est affiché et présent dans la région ;
+    - **contour jaune** : le type est affiché, mais absent de la région ;
+    - **gris** : le type est masqué par son bouton.
+    Survolez un bouton pour lire son nom complet et son état.
+  - **Raccourcis CC** : Mod (1), Breath (2), Vol (7), Pan (10), Expr (11), Sust (64). Un clic
+    affiche ce seul CC, d'autres clics en ajoutent ; « All » réaffiche tous les CC. C'est le
+    même filtre que la liste CC de More filters : chacun suit l'autre ; « +2 » signale deux
+    autres CC choisis dans cette liste. Les autres types d'événements ne sont pas touchés.
+    Clic droit sur un raccourci pour y mettre un autre CC ; ce choix est mémorisé.
   - **More filters** : numéros de CC, canaux MIDI, plage de notes, plage de valeurs Val, et
     « Locators only ». Les menus CC et Canal acceptent plusieurs valeurs à la fois (par exemple
     Modulation + Sustain), avec All et None ; le menu fermé affiche le nombre de valeurs

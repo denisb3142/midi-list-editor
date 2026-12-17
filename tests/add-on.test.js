@@ -1249,7 +1249,7 @@ describe('Logic look: dots, Length/Info, SysEx filter', () => {
 
   it("puts a Control's number in Num and its name in Length/Info", () => {
     expect(logic.describeEvent({ status: 0xb0, data1: 64, data2: 127 })).toMatchObject({ num: '64', info: 'Sustain' });
-    expect(logic.FILTERS.at(-1)).toEqual({ type: 'sysex', label: 'SysEx' });
+    expect(logic.FILTERS.at(-1)).toEqual({ type: 'sysex', label: 'SysEx', short: 'SysEx' });
   });
 });
 

@@ -36,10 +36,12 @@
     #midiIn[data-state="on"] { color: #111; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px rgba(247,196,73,.25), 0 0 10px rgba(247,196,73,.45); }
     #midiIn[data-state="paused"], #midiIn[data-state="missing"] { color: var(--accent); border-color: var(--accent); background: #2e2e2e; }
     #midiLearn.learning { border-color: var(--accent); color: var(--accent); }
-    .midiwrap { display: inline-flex; align-items: center; gap: 4px; }
+    .midiwrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+    #settings label { flex-wrap: wrap; }
+    #settings select { max-width: 100%; }
     /* The settings sit in the header's own flow (display: contents) until they are folded away. */
     #settings { display: contents; }
-    body.collapsed #settings, body.collapsed #filters, body.collapsed #more { display: none; }
+    body.collapsed #settings, body.collapsed #filterBar, body.collapsed #more { display: none; }
     #collapse { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 4px; border: 1px solid #4a4a4a; background: #2a2a2a; color: #ccc; cursor: pointer; }
     #collapse:hover { border-color: var(--accent); color: var(--accent); }
     #collapse svg { transition: transform .12s; }
@@ -83,13 +85,31 @@
     #message { padding: 5px 10px; background: #2d2610; color: var(--accent); font-size: 12px; }
     #message.error { background: #3a1717; color: #ff9b9b; }
     #selection { color: var(--accent); font-size: 12px; }
-    /* The type buttons, as Logic's Event List: a grid of same-size buttons on two rows. */
-    #filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 5px 10px; background: #1c1c1c; border-bottom: 1px solid #2c2c2c; max-width: 520px; }
-    #filters button { font: 11px -apple-system, Helvetica, sans-serif; padding: 3px 4px; border-radius: 4px; border: 1px solid #3a3a3a; background: #232323; color: #666; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #filters button.present { color: #e8e8e8; border-color: #5a5a5a; background: #2e2e2e; }
-    #filters button.present[aria-pressed="true"] { color: #111; background: var(--accent); border-color: var(--accent); }
-    #filters button[aria-pressed="false"] { text-decoration: line-through; }
-    #filters button:not(.present)[aria-pressed="true"] { color: #777; }
+    /* The type buttons and the CC shortcuts: one line when it fits, then one line each. */
+    #filterBar { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 10px; background: #1c1c1c; border-bottom: 1px solid #2c2c2c; }
+    #filters, #ccShortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+    #ccShortcuts .lab { font-size: 10px; color: #aaa; margin-right: 1px; }
+    /* Grey: off. Yellow: on. Yellow outline: on, but nothing of it to see here. */
+    #filterBar button { font: 11px -apple-system, Helvetica, sans-serif; line-height: 14px; padding: 1px 6px; border-radius: 4px; border: 1px solid #707070; background: #3a3a3a; color: #f0f0f0; cursor: pointer; white-space: nowrap; }
+    #filterBar button:hover { border-color: #b0b0b0; }
+    #filterBar button[aria-pressed="true"] { background: #2a2618; border-color: var(--accent); }
+    #filterBar button.present[aria-pressed="true"] { color: #111; background: var(--accent); }
+    #ccExtra { background: #2a2618 !important; border-color: var(--accent) !important; }
+    #ccExtra[hidden] { display: none; }
+    /* Right-click on a CC shortcut: the number to put there. */
+    #shortcutMenu { position: fixed; z-index: 6; display: flex; flex-direction: column; width: 210px; max-width: calc(100vw - 8px); max-height: min(calc(100vh - 8px), 380px); padding: 4px; background: #262626; border: 1px solid #444; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); font-size: 12px; }
+    #shortcutMenu[hidden] { display: none; }
+    #shortcutMenu .title { padding: 4px 10px; color: #bbb; }
+    #shortcutMenu form { display: flex; gap: 6px; padding: 2px 10px 6px; }
+    #shortcutMenu input { font: inherit; width: 64px; background: #1a1a1a; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 2px 6px; }
+    #shortcutMenu input.invalid { border-color: #d66; color: #ff9b9b; }
+    #shortcutMenu .list { overflow-y: auto; min-height: 0; border-top: 1px solid #3a3a3a; border-bottom: 1px solid #3a3a3a; }
+    #shortcutMenu .group { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #999; padding: 6px 10px 2px; }
+    #shortcutMenu button { font: 12px -apple-system, Helvetica, sans-serif; text-align: left; padding: 4px 10px; border: 0; border-radius: 4px; background: none; color: #ddd; cursor: pointer; }
+    #shortcutMenu .list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+    #shortcutMenu button .n { color: #999; font-variant-numeric: tabular-nums; }
+    #shortcutMenu button:hover, #shortcutMenu button:focus { background: #2f4a6e; color: #fff; outline: none; }
+    #shortcutMenu form button { border: 1px solid #5a5a5a; background: #2e2e2e; padding: 2px 10px; }
     /* Selected rows: a clear band, stronger than the zebra stripes and the hover. */
     tbody tr.selected td { background-color: #2f4a6e; color: #fff; }
     tbody tr.selected.muted td { color: #b9c6d8; }
@@ -136,6 +156,7 @@
     .multi-actions { display: flex; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid #333; margin-bottom: 4px; }
     .multi-actions button { font: 11px -apple-system, Helvetica, sans-serif; padding: 2px 9px; border-radius: 4px; border: 1px solid #555; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
     .multi-actions button:hover { border-color: var(--accent); }
+    .multi-actions button[aria-pressed="true"] { color: #111; background: var(--accent); border-color: var(--accent); }
     .multi-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; }
     .multi-list label { display: flex; align-items: center; gap: 6px; padding: 2px 4px; white-space: nowrap; color: #ddd; font-size: 12px; cursor: pointer; }
     .multi-list label:hover { background: #2c2c2c; border-radius: 3px; }
@@ -150,7 +171,7 @@
       <button type="button" id="add" title="Add a Note, Control, Pitch Bend, Aftertouch or Program at the playhead" aria-haspopup="menu" aria-expanded="false">+</button>
       <div id="addMenu" role="menu" hidden></div>
     </div>
-    <button type="button" id="collapse" aria-expanded="true" aria-controls="settings filters more" title="Hide the settings and filters (only the title and the column headers stay)"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" id="collapse" aria-expanded="true" aria-controls="settings filterBar more" title="Hide the settings and filters (only the title and the column headers stay)"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div id="region"></div>
     <div id="count"></div>
     <div id="selection"></div>
@@ -185,7 +206,11 @@
     </div>
     <div id="status">connecting...</div>
   </header>
-  <nav id="filters" aria-label="Show or hide event types"></nav>
+  <div id="filterBar">
+    <nav id="filters" aria-label="Show or hide event types"></nav>
+    <div id="ccShortcuts" role="group" aria-label="Show only these Control numbers"></div>
+  </div>
+  <div id="shortcutMenu" hidden></div>
   <details id="more">
     <summary>More filters<span id="moreCount"></span></summary>
     <div class="row">
@@ -210,7 +235,7 @@
       <tbody id="rows"></tbody>
     </table>
   </main>
-  <footer>Click · ⇧click range · ⌘click add/remove · ⌘A all · Drag a value up/down (⇧ larger, ⌥ finer) · Double-click or Enter edits (all selected rows) · Tab / ⇧Tab next / previous value · Esc cancels · ↑↓ adjust (⇧ larger, ⌥ by tick; Snap off: by tick) · ←→ column · Page Up/Down row · ⌘C copy · ⌘V paste at the playhead · ⌘D duplicate · ⌫ delete · MIDI In: play a note / turn the learned encoder · ⌘Z undoes in LUNA <span id="version">· v1.0.3</span></footer>
+  <footer>Click · ⇧click range · ⌘click add/remove · ⌘A all · Drag a value up/down (⇧ larger, ⌥ finer) · Double-click or Enter edits (all selected rows) · Tab / ⇧Tab next / previous value · Esc cancels · ↑↓ adjust (⇧ larger, ⌥ by tick; Snap off: by tick) · ←→ column · Page Up/Down row · ⌘C copy · ⌘V paste at the playhead · ⌘D duplicate · ⌫ delete · MIDI In: play a note / turn the learned encoder · ⌘Z undoes in LUNA <span id="version">· v1.0.4</span></footer>
   <script src="vendor/luna.global.js"></script>
   <script src="logic.js"></script>
   <script src="main.js"></script>

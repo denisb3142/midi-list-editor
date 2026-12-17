@@ -90,21 +90,21 @@ describe('the Logic-inspired look', () => {
     expect(table().find((r) => r[1] === 'SysEx')).toBeTruthy();
   });
 
-  it('lays the type buttons out as a grid of equal buttons, SysEx included and lit', () => {
+  it('lays the type buttons out on one compact line with short names, SysEx included and lit', () => {
     const buttons = [...$('filters').querySelectorAll('button')];
-    expect(buttons.map((b) => b.textContent)).toEqual(['Notes', 'Control', 'Aftertouch', 'Poly AT', 'Pitch Bend', 'Program', 'SysEx']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Notes', 'Ctrl', 'AT', 'Poly', 'Bend', 'Prog', 'SysEx']);
     expect(buttons.find((b) => b.textContent === 'SysEx').classList.contains('present')).toBe(true);
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    expect(css).toMatch(/#filters \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+    expect(css).toMatch(/#filters, #ccShortcuts \{ display: flex; flex-wrap: wrap;/);
   });
 
   it('says each filter button\'s state in its tooltip', async () => {
-    const btn = (label) => [...$('filters').querySelectorAll('button')].find((b) => b.textContent === label);
-    expect(btn('Control').title).toBe('Control: shown, in this region. Click to hide.');
-    expect(btn('Pitch Bend').title).toBe('Pitch Bend: shown, not in this region (grey). Click to hide.');
+    const btn = (label) => [...$('filters').querySelectorAll('button')].find((b) => b.dataset.label === label);
+    expect(btn('Control').title).toBe('Control: shown (yellow), in this region. Click to hide.');
+    expect(btn('Pitch Bend').title).toBe('Pitch Bend: shown (yellow outline), not in this region. Click to hide.');
     btn('Pitch Bend').click();
     await until(() => btn('Pitch Bend').getAttribute('aria-pressed') === 'false', 'hidden');
-    expect(btn('Pitch Bend').title).toBe('Pitch Bend: hidden (struck through), not in this region (grey). Click to show.');
+    expect(btn('Pitch Bend').title).toBe('Pitch Bend: hidden (grey), not in this region. Click to show.');
     btn('Pitch Bend').click();
     await until(() => btn('Pitch Bend').getAttribute('aria-pressed') === 'true', 'shown');
   });
@@ -212,7 +212,7 @@ describe('the Logic-inspired look', () => {
     for (const id of ['settings', 'filters', 'more']) expect(shown($(id))).toBe(false);
     // The CSS folds them; the title and the column headers stay.
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    expect(css).toMatch(/body\.collapsed #settings, body\.collapsed #filters, body\.collapsed #more \{ display: none; \}/);
+    expect(css).toMatch(/body\.collapsed #settings, body\.collapsed #filterBar, body\.collapsed #more \{ display: none; \}/);
     expect($('settings').contains($('display'))).toBe(true);
     expect($('settings').contains($('midiIn'))).toBe(true);
     expect($('settings').contains($('quantize'))).toBe(true);
