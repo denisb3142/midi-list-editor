@@ -91,6 +91,7 @@ const tickBox = (n, on) => {
   box(n).checked = on;
   box(n).dispatchEvent(new Event('change', { bubbles: true }));
 };
+const listLabel = () => $('ccFilter').querySelector('.multi-btn').textContent;
 const ccRows = () => table().filter((r) => r[1] === 'Control').map((r) => Number(r[3]));
 const notes = () => table().filter((r) => r[1] === 'Note').length;
 const menu = () => $('shortcutMenu');
@@ -101,7 +102,7 @@ const rightClick = (name) => {
 };
 
 describe('CC shortcuts', () => {
-  it('starts with All lit, the six shortcuts off and the list unticked', async () => {
+  it('starts with All lit, the six shortcuts off and every box of the list ticked', async () => {
     engine.setValue(CTX, 'selection_start', BAR);
     engine.setValue(CTX, 'selection_stop', 3 * BAR);
     engine.setValue(CTX, 'selection_playlists', [lane.id]);
@@ -109,8 +110,9 @@ describe('CC shortcuts', () => {
     await until(() => table().length === 7, 'seven rows');
     expect(names()).toEqual(['Mod', 'Breath', 'Vol', 'Pan', 'Expr', 'Sust']);
     expect(lit()).toEqual(['All']);
-    expect(ticked()).toEqual([]);
+    expect(ticked()).toHaveLength(128);
     expect(listButton('All').getAttribute('aria-pressed')).toBe('true');
+    expect(listLabel()).toBe('CC');
     expect(ccRows()).toEqual([64, 1, 11, 74]);
   });
 
@@ -132,28 +134,63 @@ describe('CC shortcuts', () => {
     expect(ccRows()).toHaveLength(4);
   });
 
-  it('follows the list, and counts the numbers without a button', () => {
-    tickBox(64, true);
-    expect(lit()).toEqual(['Sust']);
-    expect(ccRows()).toEqual([64]);
-    expect($('ccExtra').hidden).toBe(true);
+  it('follows the list: unticking a box hides that CC alone, None hides them all', () => {
+    expect(ticked()).toHaveLength(128);
+    tickBox(64, false); // all but Sustain
+    expect(ccRows()).toEqual([1, 11, 74]);
+    expect(lit()).toEqual(['Mod', 'Breath', 'Vol', 'Pan', 'Expr']);
+    expect(listLabel()).toBe('CC (127)');
+    expect(listButton('All').getAttribute('aria-pressed')).toBe('false');
+    expect($('ccExtra').hidden).toBe(true); // Sust, unlit, says it
+    expect(stored('advanced').cc).toHaveLength(127);
+    expect(stored('advanced').cc).not.toContain(64);
+    tickBox(74, false); // no button for 74: the chip counts it
+    expect(ccRows()).toEqual([1, 11]);
+    expect($('ccExtra').textContent).toBe('−1');
+    expect($('ccExtra').title).toContain('Hidden: CC 74');
     tickBox(74, true);
-    expect(lit()).toEqual(['Sust']);
-    expect($('ccExtra').textContent).toBe('+1');
-    tickBox(64, false);
-    expect(ccRows()).toEqual([74]);
-    expect(lit()).toEqual([]);
-    tickBox(74, false); // the last one: All, in the list as in the buttons
+    tickBox(64, true); // every box ticked again: All
     expect(lit()).toEqual(['All']);
-    expect($('ccExtra').hidden).toBe(true);
+    expect(stored('advanced').cc).toBeNull();
+    expect(listLabel()).toBe('CC');
+    expect(ccRows()).toEqual([64, 1, 11, 74]);
+
     listButton('None').click();
     expect(ccRows()).toEqual([]);
+    expect(ticked()).toEqual([]);
     expect(lit()).toEqual([]);
+    expect(listButton('None').getAttribute('aria-pressed')).toBe('true');
+    expect(listLabel()).toBe('CC (0)');
     expect($('ccExtra').textContent).toBe('None');
-    short('Mod').click();
-    expect(ccRows()).toEqual([1]);
+    tickBox(74, true);
+    expect(ccRows()).toEqual([74]);
+    expect($('ccExtra').textContent).toBe('+1');
+    tickBox(74, false); // the last one off: None, not All
+    expect(ccRows()).toEqual([]);
+    expect($('ccExtra').textContent).toBe('None');
+
+    listButton('All').click();
+    short('Mod').click(); // a shortcut isolates its CC, in the list too
+    expect(ticked()).toEqual([1]);
+    expect(listLabel()).toBe('CC (1)');
+    tickBox(64, true);
+    expect(lit()).toEqual(['Mod', 'Sust']);
+    expect(ccRows()).toEqual([64, 1]);
     $('resetFilters').click();
     expect(lit()).toEqual(['All']);
+    expect(ticked()).toHaveLength(128);
+  });
+
+  it('brings back All from "all but one" with that shortcut', () => {
+    tickBox(64, false);
+    short('Sust').click();
+    expect(lit()).toEqual(['All']);
+    expect(stored('advanced').cc).toBeNull();
+    tickBox(64, false);
+    short('Mod').click(); // lit: Mod is hidden too
+    expect(ccRows()).toEqual([11, 74]);
+    expect(listLabel()).toBe('CC (126)');
+    $('ccAll').click();
   });
 
   it('brings Control back when a shortcut is clicked while it is hidden', () => {

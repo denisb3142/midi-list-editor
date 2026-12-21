@@ -1017,12 +1017,15 @@ function paintCcShortcuts() {
     btn.setAttribute('aria-label', full);
     btn.title = `${full}: ${inRegion.has(n) ? 'in this region' : 'none in this region'}. Click to ${on ? 'take it out of' : 'add it to'} the Controls shown.${offText} Right-click to put another CC here.`;
   });
-  // Numbers chosen in the list that have no button here, or None.
-  const extra = cc === null ? [] : cc.filter((n) => !ccShortcuts.includes(n));
+  // What the buttons cannot tell: None, the numbers without a button that are shown (a few
+  // chosen) or hidden (most shown, "all but 64").
   const chip = $('ccExtra');
-  chip.hidden = !(extra.length || cc?.length === 0);
-  chip.textContent = extra.length ? `+${extra.length}` : 'None';
-  chip.title = extra.length ? `Also shown: CC ${extra.join(', ')}. Click to open More filters.` : 'No Control is shown (None, in More filters). Click to open More filters.';
+  const { sign, numbers } = AddOnLogic.ccExtra(cc, ccShortcuts);
+  chip.hidden = !(numbers.length || cc?.length === 0);
+  chip.textContent = numbers.length ? `${sign}${numbers.length}` : 'None';
+  chip.title = !numbers.length
+    ? 'No Control is shown (None, in More filters). Click to open More filters.'
+    : `${sign === '+' ? 'Also shown' : 'Hidden'}: CC ${numbers.join(', ')}. Click to open More filters.`;
 }
 
 function wireCcShortcuts() {
@@ -1119,12 +1122,11 @@ function openShortcutMenu(index, btn) {
 
 /**
  * A menu of checkboxes for a multiple choice (the CC and channel filters): the closed menu reads
- * "CC (2)"; open, All and None, then one checkbox per value. `onChange(list)` gets `null` for All
- * (no filter), `[]` for None, or the chosen values. With `pick`, All leaves the boxes empty (its
- * button is lit instead): the first box ticked is then shown alone, and unticking the last one is
- * All again, as the CC shortcuts do.
+ * "CC (2)"; open, All and None (lit while they hold), then one checkbox per value, ticked when the
+ * value is shown: All ticks every box, None none. `onChange(list, ticked)` gets `null` for All (no
+ * filter), `[]` for None, or the values shown; `ticked` is true when the user asked to see more.
  */
-function multiChoice(root, { name, options, onChange, pick = false }) {
+function multiChoice(root, { name, options, onChange }) {
   const values = options.map((o) => o.value);
   root.classList.add('multi');
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'multi-btn' });
@@ -1152,11 +1154,9 @@ function multiChoice(root, { name, options, onChange, pick = false }) {
     current = chosen;
     button.textContent = AddOnLogic.choiceLabel(name, chosen);
     root.classList.toggle('active', chosen !== null);
-    for (const [v, box] of boxes) box.checked = chosen === null ? !pick : chosen.includes(v);
-    if (pick) {
-      all.setAttribute('aria-pressed', String(chosen === null));
-      none.setAttribute('aria-pressed', String(chosen?.length === 0));
-    }
+    for (const [v, box] of boxes) box.checked = chosen === null || chosen.includes(v);
+    all.setAttribute('aria-pressed', String(chosen === null));
+    none.setAttribute('aria-pressed', String(chosen?.length === 0));
   };
   const close = () => {
     pop.hidden = true;
@@ -1170,11 +1170,10 @@ function multiChoice(root, { name, options, onChange, pick = false }) {
   none.addEventListener('click', () => onChange([]));
   list.addEventListener('change', (e) => {
     const v = Number(e.target.value);
-    if (pick) return onChange(AddOnLogic.toggleCc(current, v), e.target.checked);
     const chosen = new Set(current === null ? values : current);
     if (e.target.checked) chosen.add(v);
     else chosen.delete(v);
-    onChange(chosen.size === values.length ? null : values.filter((x) => chosen.has(x)));
+    onChange(chosen.size === values.length ? null : values.filter((x) => chosen.has(x)), e.target.checked);
   });
   document.addEventListener('mousedown', (e) => {
     if (!pop.hidden && !root.contains(e.target)) close();
@@ -1196,7 +1195,6 @@ function wireAdvanced() {
   ccMulti = multiChoice($('ccFilter'), {
     name: 'CC',
     options: AddOnLogic.ccOptions(),
-    pick: true,
     onChange: (cc, reveal = false) => setCcFilter(cc, reveal),
   });
   chMulti = multiChoice($('chFilter'), {

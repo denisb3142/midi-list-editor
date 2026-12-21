@@ -1704,6 +1704,18 @@ const AddOnLogic = {
     return next.size ? AddOnLogic.normalizeChoice([...next], 127) : null;
   },
 
+  /**
+   * The chip beside the CC shortcuts: with few numbers shown, those without a button (`+`); with
+   * most shown, those hidden without a button (`−`). All and None: no number.
+   */
+  ccExtra(list, shortcuts) {
+    if (list === null || !list.length) return { sign: '+', numbers: [] };
+    const has = new Set(shortcuts);
+    if (list.length <= 64) return { sign: '+', numbers: list.filter((n) => !has.has(n)) };
+    const shown = new Set(list);
+    return { sign: '−', numbers: Array.from({ length: 128 }, (_, n) => n).filter((n) => !shown.has(n) && !has.has(n)) };
+  },
+
   // ---- Filters ---------------------------------------------------------------------------------
 
   /** The Event List's filter buttons, in Logic's order: the full name, and the button's short one. */

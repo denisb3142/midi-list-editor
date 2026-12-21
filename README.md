@@ -12,6 +12,19 @@ beside the Timeline, or in its own window.
 
 ![MIDI List Editor 1.0.4: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes and Modulation events](screenshot.png)
 
+## What's new in 1.0.5
+
+- **The CC list of More filters now shows what you see.** With "All", every box is ticked.
+  Untick a CC to show every CC but that one (untick 64 to hide Sustain and keep the rest).
+  "None" unticks every box and shows no CC. The closed menu tells how many CCs are shown
+  ("CC (127)"), or just "CC" when all of them are.
+- The CC shortcuts work as before: a click shows that CC alone (only its box stays ticked in
+  the list), a second click brings back All. With All they stay off; they light up only when
+  the list is filtered.
+- Next to the shortcuts, "−2" means two CCs without a button are hidden from the list.
+- The Channel list works the same way, and in both lists the All or None button is lit while
+  it holds.
+
 ## What's new in 1.0.4
 
 - **Compact filters.** The event type buttons are small, with short names (Notes, Ctrl, AT, Poly,
@@ -107,11 +120,13 @@ beside the Timeline, or in its own window.
   - **CC shortcuts**: Mod (1), Breath (2), Vol (7), Pan (10), Expr (11), Sust (64). Click one to
     show only that CC, then others to add them; "All" shows every CC again. They are the same
     filter as the CC list of More filters, so each follows the other; "+2" means two more CCs
-    are chosen in that list. Other event types are not affected.
+    are chosen in that list, "−2" that two CCs without a button are hidden there. Other event
+    types are not affected.
     Right-click a shortcut to put another CC there; your choice is remembered.
   - **More filters**: CC numbers, MIDI channels, note range, Val range, and "Locators only".
     The CC and channel menus take several values at once (for example Modulation + Sustain),
-    with All and None; the closed menu shows how many are chosen ("CC (2)"). The filters
+    with All and None. A ticked box is a value shown: All ticks them all, and unticking one
+    hides that value alone. The closed menu shows how many are shown ("CC (2)"). The filters
     combine.
   - "Select filtered" selects every row shown. "Reset" clears More filters.
 - **Selection synced with LUNA's piano roll**, both ways (it can be turned off).
@@ -246,6 +261,20 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 
+## Nouveautés de la 1.0.5
+
+- **La liste CC de More filters montre maintenant ce qui est affiché.** Avec « All », toutes
+  les cases sont cochées. Décocher un CC affiche tous les CC sauf celui-là (décochez 64 pour
+  masquer le Sustain et garder le reste). « None » décoche tout et n'affiche aucun CC. Le
+  menu fermé indique le nombre de CC affichés (« CC (127) »), ou simplement « CC » quand ils
+  le sont tous.
+- Les raccourcis CC ne changent pas : un clic n'affiche que ce CC (seule sa case reste cochée
+  dans la liste), un second clic revient à All. En mode All ils restent éteints ; ils ne
+  s'allument que quand la liste est filtrée.
+- À côté des raccourcis, « −2 » signale deux CC sans bouton masqués dans la liste.
+- La liste Channel fonctionne de la même façon, et dans les deux listes le bouton All ou None
+  est allumé quand il est actif.
+
 ## Nouveautés de la 1.0.4
 
 - **Filtres compacts.** Les boutons des types d'événements sont petits, avec des noms courts
@@ -347,12 +376,14 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
   - **Raccourcis CC** : Mod (1), Breath (2), Vol (7), Pan (10), Expr (11), Sust (64). Un clic
     affiche ce seul CC, d'autres clics en ajoutent ; « All » réaffiche tous les CC. C'est le
     même filtre que la liste CC de More filters : chacun suit l'autre ; « +2 » signale deux
-    autres CC choisis dans cette liste. Les autres types d'événements ne sont pas touchés.
+    autres CC choisis dans cette liste, « −2 » deux CC sans bouton masqués dans celle-ci. Les
+    autres types d'événements ne sont pas touchés.
     Clic droit sur un raccourci pour y mettre un autre CC ; ce choix est mémorisé.
   - **More filters** : numéros de CC, canaux MIDI, plage de notes, plage de valeurs Val, et
     « Locators only ». Les menus CC et Canal acceptent plusieurs valeurs à la fois (par exemple
-    Modulation + Sustain), avec All et None ; le menu fermé affiche le nombre de valeurs
-    choisies (« CC (2) »). Les filtres se combinent.
+    Modulation + Sustain), avec All et None. Une case cochée est une valeur affichée : All
+    les coche toutes, et décocher une case masque cette seule valeur. Le menu fermé affiche le
+    nombre de valeurs affichées (« CC (2) »). Les filtres se combinent.
   - « Select filtered » sélectionne toutes les lignes affichées. « Reset » efface More
     filters.
 - **Sélection synchronisée avec le piano roll de LUNA**, dans les deux sens (désactivable).
