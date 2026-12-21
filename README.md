@@ -12,6 +12,12 @@ beside the Timeline, or in its own window.
 
 ![MIDI List Editor 1.0.4: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes and Modulation events](screenshot.png)
 
+## What's new in 1.0.6
+
+- **Illustrated Tips** in this README: thirteen short tips (your own CC shortcuts, column
+  widths, ghost notes, one drum sound, MIDI In with Advance, Learn CC, Locators only…), two
+  of them with a picture. See [Tips](#tips). The Add On itself is unchanged.
+
 ## What's new in 1.0.5
 
 - **The CC list of More filters now shows what you see.** With "All", every box is ticked.
@@ -170,24 +176,56 @@ beside the Timeline, or in its own window.
 
 ## Tips
 
-**Put your own CCs on the shortcuts.** Right-click a shortcut (Mod, Breath, Vol, Pan, Expr or
-Sust). A menu opens with the CCs of the selected region first ("In this region"), then the
-common ones and the other named CCs: click one to put it on that button. For a number that is
-not in the list, type it (0-127) in the field at the top and press Set or Enter. If another
-shortcut already has that CC, the two buttons swap. "Restore default shortcuts" at the bottom
-of the menu brings back the original six. Your shortcuts are remembered, also after an update
-of the Add On. Changing a shortcut does not change what the list shows.
+**Put your own CCs on the shortcuts.** Right-click a shortcut and choose a CC in the menu, or
+type its number and press Set. Many orchestral libraries use CC 1 for dynamics, CC 11 for
+expression and CC 21 for vibrato: keep Mod and Expr, and put 21 on Breath. The numbers differ
+from one library to another, so check its documentation.
 
-**Example: orchestral libraries.** Many orchestral libraries use CC 1 for dynamics, CC 11 for
-expression and CC 21 for vibrato. You could then keep Mod (1) and Expr (11), and put CC 21 on
-Breath with a right-click (type 21, then Set). Each shortcut then shows one of those curves
-alone. The numbers differ from one library to another: check your library's documentation
-before you choose them.
+![The menu opened by a right-click on the Mod shortcut: a field for any CC number, then the common CCs and the other named CCs, and Restore default shortcuts](docs/tip-cc-shortcut-menu.png)
 
-**Hide one CC and keep all the others.** Sustain pedal (CC 64) events can crowd the list. Open
-More filters, then the CC menu, and untick "64 Sustain": every other CC stays shown, and the
-menu reads "CC (127)". The Sust shortcut goes dark to show it. Tick the box again, or click All,
-to show every CC again.
+**Hide a CC that gets in the way.** Sustain pedal events can crowd the list. Open More
+filters, then the CC menu, and untick "64 Sustain": every other CC stays shown.
+
+**Fit the columns.** Drag the line at the right edge of a column header to resize the column,
+or double-click it to fit the column to its contents. The line lights up in yellow when the
+pointer is over it.
+
+![The line between two column headers, lit under the pointer, with its tooltip "Drag to resize; double-click to fit"](docs/tip-column-resize.png)
+
+**Find ghost notes.** In More filters, set Val from 1 to 30, and hide Ctrl and the other types
+with their buttons, since the Val range also lets other events through. Select filtered then
+selects every quiet note, ready to raise or delete.
+
+**Isolate one drum sound.** In More filters, type the same note in both Notes fields, for
+example 36 (C2) for a General MIDI kick. The other notes disappear, but not the other event
+types: hide those with their buttons to keep that note alone.
+
+**Change several notes at once.** Select them (Shift+click for a range, Cmd+click to add one),
+then double-click a value or press Enter and type the new one. It applies to every selected
+row, as one undo step.
+
+**Correct a melody note by note.** Turn MIDI In on, tick Advance and click the first note to
+fix. Each note you play gives it its pitch and velocity, then the selection moves on to the
+next note.
+
+**Set a value with a real knob.** Click Learn CC and turn an encoder on your controller. From
+then on that encoder edits the value under the cursor, each turn being one undo step.
+
+**Listen without deleting.** Click a note's M to mute it, and again to hear it. Click the M of
+a selected note and every selected note follows; nothing is deleted.
+
+**Work on one section.** Set LUNA's locators (the loop range) around the section and tick
+Locators only in More filters. The list then shows only the events between them.
+
+**Quick keys.** While typing a value, Tab confirms it and goes on to the next one. The ↑ and ↓
+arrows change a value (Shift: larger steps, Option: finer), Cmd+D duplicates the selection
+just after it, and Cmd+V pastes at the playhead.
+
+**Spot sound changes.** Hide every type but Prog with the type buttons. Only the Program
+changes remain, so you see where the sound changes.
+
+**Undo without fear.** Every edit, of one row or of many, is one undo step in LUNA. Cmd+Z
+brings it back, Cmd+Shift+Z redoes it.
 
 ## Keyboard and mouse
 
@@ -281,6 +319,13 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
+
+## Nouveautés de la 1.0.6
+
+- **Une section Astuces illustrée** dans ce README : treize astuces courtes (vos propres
+  raccourcis CC, la largeur des colonnes, les notes fantômes, un élément de batterie, MIDI In
+  avec Advance, Learn CC, Locators only…), dont deux avec une image. Voir
+  [Astuces](#astuces). L'Add On lui-même ne change pas.
 
 ## Nouveautés de la 1.0.5
 
@@ -453,25 +498,63 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 
 ## Astuces
 
-**Mettre vos propres CC sur les raccourcis.** Faites un clic droit sur un raccourci (Mod,
-Breath, Vol, Pan, Expr ou Sust). Un menu s'ouvre avec d'abord les CC de la région
-sélectionnée (« In this region »), puis les CC courants et les autres CC nommés : cliquez sur
-l'un d'eux pour le mettre sur ce bouton. Pour un numéro absent de la liste, tapez-le (0-127)
-dans le champ en haut du menu, puis Set ou Entrée. Si un autre raccourci a déjà ce CC, les
-deux boutons échangent leur place. « Restore default shortcuts », en bas du menu, remet les
-six raccourcis d'origine. Vos raccourcis sont mémorisés, y compris après une mise à jour de
-l'Add On. Changer un raccourci ne change pas ce que la liste affiche.
+**Mettre vos propres CC sur les raccourcis.** Faites un clic droit sur un raccourci et
+choisissez un CC dans le menu, ou tapez son numéro puis Set. Beaucoup de bibliothèques
+orchestrales utilisent le CC 1 pour la dynamique, le CC 11 pour l'expression et le CC 21 pour
+le vibrato : gardez Mod et Expr, et mettez 21 sur Breath. Les numéros varient d'une
+bibliothèque à l'autre, vérifiez donc sa documentation.
 
-**Exemple : bibliothèques orchestrales.** Beaucoup de bibliothèques orchestrales utilisent le
-CC 1 pour la dynamique, le CC 11 pour l'expression et le CC 21 pour le vibrato. Vous pouvez
-alors garder Mod (1) et Expr (11), et mettre le CC 21 sur Breath par un clic droit (tapez 21,
-puis Set). Chaque raccourci affiche alors une seule de ces courbes. Les numéros varient d'une
-bibliothèque à l'autre : vérifiez la documentation de la vôtre avant de les choisir.
+![Le menu ouvert par un clic droit sur le raccourci Mod : un champ pour n'importe quel numéro de CC, puis les CC courants et les autres CC nommés, et Restore default shortcuts](docs/tip-cc-shortcut-menu.png)
 
-**Masquer un CC et garder tous les autres.** Les événements de la pédale de sustain (CC 64)
-peuvent encombrer la liste. Ouvrez More filters, puis le menu CC, et décochez « 64 Sustain » :
-tous les autres CC restent affichés, et le menu indique « CC (127) ». Le raccourci Sust
-s'éteint pour le signaler. Recochez la case, ou cliquez sur All, pour réafficher tous les CC.
+**Masquer un CC encombrant.** Les événements de la pédale de sustain peuvent encombrer la
+liste. Ouvrez More filters, puis le menu CC, et décochez « 64 Sustain » : tous les autres CC
+restent affichés.
+
+**Ajuster les colonnes.** Glissez la ligne au bord droit d'un en-tête de colonne pour la
+redimensionner, ou double-cliquez dessus pour l'ajuster à son contenu. La ligne s'allume en
+jaune quand le pointeur la survole.
+
+![La ligne entre deux en-têtes de colonnes, allumée sous le pointeur, avec son info-bulle « Drag to resize; double-click to fit »](docs/tip-column-resize.png)
+
+**Retrouver les notes fantômes.** Dans More filters, réglez Val de 1 à 30, et masquez Ctrl et
+les autres types avec leurs boutons, car la plage Val laisse aussi passer d'autres événements.
+Select filtered sélectionne alors toutes les notes faibles, prêtes à être renforcées ou
+supprimées.
+
+**Isoler un élément d'une batterie.** Dans More filters, tapez la même note dans les deux
+champs Notes, par exemple 36 (C2) pour une grosse caisse General MIDI. Les autres notes
+disparaissent, mais pas les autres types d'événements : masquez-les avec leurs boutons pour ne
+garder que cette note.
+
+**Modifier plusieurs notes d'un coup.** Sélectionnez-les (Maj+clic pour une plage, Cmd+clic
+pour en ajouter une), puis double-cliquez sur une valeur ou appuyez sur Entrée et tapez la
+nouvelle. Elle s'applique à toutes les lignes sélectionnées, en une seule étape d'annulation.
+
+**Corriger une mélodie note par note.** Activez MIDI In, cochez Advance et cliquez sur la
+première note à corriger. Chaque note jouée lui donne sa hauteur et sa vélocité, puis la
+sélection passe à la note suivante.
+
+**Régler une valeur avec un vrai bouton.** Cliquez sur Learn CC et tournez un encodeur de
+votre contrôleur. Cet encodeur modifie ensuite la valeur sous le curseur, chaque mouvement
+faisant une étape d'annulation.
+
+**Écouter sans supprimer.** Cliquez sur le M d'une note pour la couper, et de nouveau pour
+l'entendre. Cliquez sur le M d'une note sélectionnée et toutes les notes sélectionnées
+suivent ; rien n'est supprimé.
+
+**Travailler sur une section.** Placez les locators de LUNA (la zone de boucle) autour de la
+section et cochez Locators only dans More filters. La liste n'affiche alors que les événements
+compris entre eux.
+
+**Les gestes rapides au clavier.** Pendant la saisie d'une valeur, Tab la valide et passe à la
+suivante. Les flèches ↑ et ↓ changent une valeur (Maj : par grands pas, Option : plus fin),
+Cmd+D duplique la sélection juste après elle, et Cmd+V colle à la position de lecture.
+
+**Repérer les changements de son.** Masquez tous les types sauf Prog avec les boutons de
+type. Seuls les changements de Program restent, et vous voyez où le son change.
+
+**Annuler sans crainte.** Chaque modification, d'une ligne ou de plusieurs, fait une seule
+étape d'annulation dans LUNA. Cmd+Z la défait, Cmd+Maj+Z la refait.
 
 ## Clavier et souris
 
