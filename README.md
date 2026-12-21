@@ -168,6 +168,27 @@ beside the Timeline, or in its own window.
   frees all its memory. While its page is hidden without being closed, it pauses: it
   disconnects from LUNA and comes back with the same selection when shown again.
 
+## Tips
+
+**Put your own CCs on the shortcuts.** Right-click a shortcut (Mod, Breath, Vol, Pan, Expr or
+Sust). A menu opens with the CCs of the selected region first ("In this region"), then the
+common ones and the other named CCs: click one to put it on that button. For a number that is
+not in the list, type it (0-127) in the field at the top and press Set or Enter. If another
+shortcut already has that CC, the two buttons swap. "Restore default shortcuts" at the bottom
+of the menu brings back the original six. Your shortcuts are remembered, also after an update
+of the Add On. Changing a shortcut does not change what the list shows.
+
+**Example: orchestral libraries.** Many orchestral libraries use CC 1 for dynamics, CC 11 for
+expression and CC 21 for vibrato. You could then keep Mod (1) and Expr (11), and put CC 21 on
+Breath with a right-click (type 21, then Set). Each shortcut then shows one of those curves
+alone. The numbers differ from one library to another: check your library's documentation
+before you choose them.
+
+**Hide one CC and keep all the others.** Sustain pedal (CC 64) events can crowd the list. Open
+More filters, then the CC menu, and untick "64 Sustain": every other CC stays shown, and the
+menu reads "CC (127)". The Sust shortcut goes dark to show it. Tick the box again, or click All,
+to show every CC again.
+
 ## Keyboard and mouse
 
 | Key | Action |
@@ -429,6 +450,28 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 - **Économe en mémoire** : fermer le panneau ou la fenêtre décharge complètement l'Add On,
   qui libère alors toute sa mémoire. Tant que sa page est cachée sans être fermée, il se met
   en pause : il se déconnecte de LUNA et reprend avec la même sélection quand il réapparaît.
+
+## Astuces
+
+**Mettre vos propres CC sur les raccourcis.** Faites un clic droit sur un raccourci (Mod,
+Breath, Vol, Pan, Expr ou Sust). Un menu s'ouvre avec d'abord les CC de la région
+sélectionnée (« In this region »), puis les CC courants et les autres CC nommés : cliquez sur
+l'un d'eux pour le mettre sur ce bouton. Pour un numéro absent de la liste, tapez-le (0-127)
+dans le champ en haut du menu, puis Set ou Entrée. Si un autre raccourci a déjà ce CC, les
+deux boutons échangent leur place. « Restore default shortcuts », en bas du menu, remet les
+six raccourcis d'origine. Vos raccourcis sont mémorisés, y compris après une mise à jour de
+l'Add On. Changer un raccourci ne change pas ce que la liste affiche.
+
+**Exemple : bibliothèques orchestrales.** Beaucoup de bibliothèques orchestrales utilisent le
+CC 1 pour la dynamique, le CC 11 pour l'expression et le CC 21 pour le vibrato. Vous pouvez
+alors garder Mod (1) et Expr (11), et mettre le CC 21 sur Breath par un clic droit (tapez 21,
+puis Set). Chaque raccourci affiche alors une seule de ces courbes. Les numéros varient d'une
+bibliothèque à l'autre : vérifiez la documentation de la vôtre avant de les choisir.
+
+**Masquer un CC et garder tous les autres.** Les événements de la pédale de sustain (CC 64)
+peuvent encombrer la liste. Ouvrez More filters, puis le menu CC, et décochez « 64 Sustain » :
+tous les autres CC restent affichés, et le menu indique « CC (127) ». Le raccourci Sust
+s'éteint pour le signaler. Recochez la case, ou cliquez sur All, pour réafficher tous les CC.
 
 ## Clavier et souris
 
