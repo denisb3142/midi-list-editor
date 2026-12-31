@@ -10,7 +10,7 @@ one undo step in LUNA (Cmd+Z).
 Requires LUNA 3.1.3 or later (version 1.0.2 runs on LUNA 3.1.2). Opens in the browser panel
 beside the Timeline, or in its own window.
 
-![MIDI List Editor 1.0.4: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes and Modulation events](screenshot.png)
+![MIDI List Editor 1.0.7: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes, Modulation and Expression events; the "?" button at the top right shows the help](screenshot.png)
 
 ## What's new in 1.0.7
 
