@@ -229,6 +229,23 @@ describe('the Logic-inspired look', () => {
     expect(JSON.parse(localStorage.getItem('com.denisb3142.midi-list-editor.collapsed'))).toBe(false);
   });
 
+  it('hides the help below the list until "?" is clicked; remembered; the version always shows', () => {
+    const btn = $('help');
+    const saved = () => JSON.parse(localStorage.getItem('com.denisb3142.midi-list-editor.helpOpen'));
+    expect($('helpText').hidden).toBe(true);
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect($('helpText').contains($('version'))).toBe(false);
+    expect($('version').textContent).toBe(`v${JSON.parse(readFileSync('manifest.json', 'utf8')).version}`);
+    btn.click();
+    expect($('helpText').hidden).toBe(false);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(saved()).toBe(true);
+    btn.click();
+    expect($('helpText').hidden).toBe(true);
+    expect(saved()).toBe(false);
+    expect(AddOnLogic.SETTINGS).toContain('helpOpen'); // kept across updates too
+  });
+
   it('shrinks the columns to fit a narrow panel, and gives them their width back', () => {
     const main = document.querySelector('main');
     const sum = () => [...$('table').querySelectorAll('col')].reduce((a, c) => a + parseInt(c.style.width, 10), 0);

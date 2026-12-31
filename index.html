@@ -11,7 +11,10 @@
     header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #222; border-bottom: 1px solid #333; flex-wrap: wrap; }
     #region { font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     #count { color: #999; }
-    #status { margin-left: auto; color: #777; font-size: 12px; }
+    /* At the right of the title bar: the session, the version and the "?" that shows the help.
+       It takes the room left on the line (a long session name is cut) rather than a line more. */
+    #corner { flex: 1 1 100px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+    #status { color: #777; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     label { color: #999; font-size: 12px; display: flex; align-items: center; gap: 4px; }
     #snap { font: 11px -apple-system, Helvetica, sans-serif; padding: 2px 9px; border-radius: 4px; border: 1px solid #5a5a5a; background: #2e2e2e; color: #e8e8e8; cursor: pointer; }
     #snap:disabled, select:disabled { opacity: 0.6; cursor: default; }
@@ -80,7 +83,9 @@
     body.dragging, body.dragging * { cursor: ns-resize !important; user-select: none; }
     td.dragged { color: var(--accent) !important; font-weight: 600; }
     #empty { padding: 24px 12px; color: #777; text-align: center; }
-    #version { color: #555; }
+    #version { color: #777; font-size: 10px; white-space: nowrap; }
+    #help { flex: none; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid #4a4a4a; background: none; color: #999; font: 600 11px -apple-system, Helvetica, sans-serif; line-height: 1; cursor: pointer; }
+    #help:hover, #help[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
     footer { padding: 4px 10px; color: #777; font-size: 11px; border-top: 1px solid #2a2a2a; background: #1a1a1a; }
     #message { padding: 5px 10px; background: #2d2610; color: var(--accent); font-size: 12px; }
     #message.error { background: #3a1717; color: #ff9b9b; }
@@ -204,7 +209,11 @@
       <input type="checkbox" id="sync"> Sync with piano roll
     </label>
     </div>
-    <div id="status">connecting...</div>
+    <div id="corner">
+      <div id="status">connecting...</div>
+      <span id="version">v1.0.7</span>
+      <button type="button" id="help" aria-label="Help" aria-expanded="false" aria-controls="helpText" title="Show the clicks and shortcuts">?</button>
+    </div>
   </header>
   <div id="filterBar">
     <nav id="filters" aria-label="Show or hide event types"></nav>
@@ -235,7 +244,7 @@
       <tbody id="rows"></tbody>
     </table>
   </main>
-  <footer>Click · ⇧click range · ⌘click add/remove · ⌘A all · Drag a value up/down (⇧ larger, ⌥ finer) · Double-click or Enter edits (all selected rows) · Tab / ⇧Tab next / previous value · Esc cancels · ↑↓ adjust (⇧ larger, ⌥ by tick; Snap off: by tick) · ←→ column · Page Up/Down row · ⌘C copy · ⌘V paste at the playhead · ⌘D duplicate · ⌫ delete · MIDI In: play a note / turn the learned encoder · ⌘Z undoes in LUNA <span id="version">· v1.0.6</span></footer>
+  <footer id="helpText" hidden>Click · ⇧click range · ⌘click add/remove · ⌘A all · Drag a value up/down (⇧ larger, ⌥ finer) · Double-click or Enter edits (all selected rows) · Tab / ⇧Tab next / previous value · Esc cancels · ↑↓ adjust (⇧ larger, ⌥ by tick; Snap off: by tick) · ←→ column · Page Up/Down row · ⌘C copy · ⌘V paste at the playhead · ⌘D duplicate · ⌫ delete · MIDI In: play a note / turn the learned encoder · ⌘Z undoes in LUNA</footer>
   <script src="vendor/luna.global.js"></script>
   <script src="logic.js"></script>
   <script src="main.js"></script>

@@ -1774,7 +1774,7 @@ const AddOnLogic = {
   SETTINGS_CONTEXT: 'com.denisb3142.midi-list-editor',
 
   /** The remembered settings, by their localStorage name. */
-  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths', 'ccShortcuts'],
+  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths', 'ccShortcuts', 'helpOpen'],
 
   /** JSON with object keys sorted, to compare values whatever order LUNA gives their keys back in. */
   stableJson(value) {

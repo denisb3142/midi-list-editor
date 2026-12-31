@@ -86,6 +86,9 @@ let lastSynced = null; // the note selection (sorted row ids) LUNA and the list 
 // The settings and the filters folded away (only the title and the column headers stay), remembered.
 let collapsed = load('collapsed', false, (v) => typeof v === 'boolean');
 
+// The help on clicks and shortcuts below the list (the "?" button): hidden at first, remembered.
+let helpOpen = load('helpOpen', false, (v) => typeof v === 'boolean');
+
 // Quantize (the Q button): the grid it snaps note starts to, remembered.
 let quantize = load('quantize', AddOnLogic.DEFAULT_QUANTIZE, (v) => AddOnLogic.QUANTIZE.some((q) => q.value === v));
 
@@ -194,6 +197,7 @@ async function syncSettings(client) {
 
 function setStatus(text) {
   $('status').textContent = text;
+  $('status').title = text; // whole, when a narrow bar cuts it
 }
 
 let messageTimer;
@@ -703,6 +707,25 @@ function wireCollapse() {
     paintCollapse();
   });
   paintCollapse();
+}
+
+/** Show or hide the help below the list; hidden, its height goes to the list. */
+function paintHelp() {
+  $('helpText').hidden = !helpOpen;
+  const btn = $('help');
+  btn.setAttribute('aria-expanded', String(helpOpen));
+  btn.title = helpOpen ? 'Hide the clicks and shortcuts' : 'Show the clicks and shortcuts';
+}
+
+function wireHelp() {
+  const btn = $('help');
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // the list keeps the keyboard
+  btn.addEventListener('click', () => {
+    helpOpen = !helpOpen;
+    save('helpOpen', helpOpen);
+    paintHelp();
+  });
+  paintHelp();
 }
 
 function wireQuantize() {
@@ -2376,5 +2399,6 @@ wireTable();
 wireMidiIn();
 wireQuantize();
 wireCollapse();
+wireHelp();
 wireVisibility();
 start();

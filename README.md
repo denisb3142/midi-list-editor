@@ -12,6 +12,14 @@ beside the Timeline, or in its own window.
 
 ![MIDI List Editor 1.0.4: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes and Modulation events](screenshot.png)
 
+## What's new in 1.0.7
+
+- **More room for the list.** The help on clicks and shortcuts below the list is now hidden.
+  The small **?** at the right of the title bar shows or hides it, and your choice is
+  remembered.
+- The version number is now next to the **?**.
+- Built on LUNA Builder SDK 3.1.4. LUNA 3.1.3 is still enough.
+
 ## What's new in 1.0.6
 
 - **Illustrated Tips** in this README: thirteen short tips (your own CC shortcuts, column
@@ -165,6 +173,8 @@ beside the Timeline, or in its own window.
 - **Fold the header**: the arrow next to the title hides the settings and filters, so a
   narrow panel keeps its height for the list (only the title and the column headers stay).
   Remembered. A "MIDI In" badge shows while MIDI In is on.
+- **Help**: the **?** at the right of the title bar shows or hides a reminder of the clicks and
+  shortcuts below the list. Hidden at first; remembered.
 - **Playhead line** between the rows. **Catch** scrolls the list to keep the line in view.
   Scrolling or editing pauses it until you click Catch again.
 - A faint **velocity bar** behind each note's velocity.
@@ -319,6 +329,14 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
+
+## Nouveautés de la 1.0.7
+
+- **Plus de place pour la liste.** L'aide sur les clics et les raccourcis, sous la liste, est
+  maintenant masquée. Le petit **?** à droite de la barre du haut l'affiche ou la masque, et
+  ce choix est mémorisé.
+- Le numéro de version est maintenant à côté du **?**.
+- Construit sur le LUNA Builder SDK 3.1.4. LUNA 3.1.3 suffit toujours.
 
 ## Nouveautés de la 1.0.6
 
@@ -485,6 +503,8 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
   qu'un panneau étroit garde sa hauteur pour la liste (seuls le titre et l'en-tête des
   colonnes restent). L'état est mémorisé. Un badge « MIDI In » s'affiche tant que MIDI In est
   actif.
+- **Aide** : le **?** à droite de la barre du haut affiche ou masque un rappel des clics et des
+  raccourcis sous la liste. Masquée au départ ; ce choix est mémorisé.
 - **Ligne du playhead** entre les lignes. **Catch** fait défiler la liste pour garder la
   ligne visible. Un défilement ou une modification le met en pause jusqu'à ce que vous
   cliquiez de nouveau sur Catch.
