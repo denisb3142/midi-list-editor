@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Luna } from '@uaudio/luna-builder-sdk';
+import { installStrictClear } from './mock-note-commands.js';
 
 const B = Luna.TICKS_PER_BEAT;
 const BAR = Luna.WHOLE_NOTE;
@@ -207,5 +208,23 @@ describe('MIDI In: Step Input', () => {
     });
     await until(() => true, 'idle');
     expect([from.slice(0, 3), shown().slice(0, 3)]).toEqual([['D4', 'A4', 'G4'], ['C4', 'E4', 'F4']]);
+  });
+
+  it('a note corrected to the pitch of one it overlaps: the next notes still go in, no doubles', async () => {
+    // The 1.1.0 bug: C2 then C1 inside it, both corrected to G#3, then a third note.
+    installStrictClear(engine, { sessionUid: 'abc', clipPath: clip.path, clipStart: BAR });
+    await clip.addNotes([{ pitch: 36, tick: 5 * B, lengthTicks: B, velocity: 103 }]);
+    await clip.addNotes([{ pitch: 24, tick: 5 * B + B / 8, lengthTicks: B / 2, velocity: 124 }]);
+    await clip.addNotes([{ pitch: 26, tick: 5 * B + B / 4, lengthTicks: B / 2, velocity: 125 }]);
+    $('noteFrom').value = '';
+    $('noteFrom').dispatchEvent(new Event('input'));
+    await until(() => at('C1') >= 0 && at('D1') >= 0, 'the overlapping notes');
+    const count = shown().length;
+    click(at('C1') - 1);
+    await pause(50);
+    for (const note of [56, 56, 54]) await play(note);
+    await until(() => at('F#3') >= 0, 'the third note');
+    expect(shown().slice(-3)).toEqual(['G#3', 'G#3', 'F#3']);
+    expect(shown()).toHaveLength(count);
   });
 });

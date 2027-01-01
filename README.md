@@ -12,6 +12,13 @@ beside the Timeline, or in its own window.
 
 ![MIDI List Editor 1.1.0: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes, Modulation and Expression events; at the top right, the loudspeaker turns note audition on or off and the "?" shows the help](screenshot.png)
 
+## What's new in 1.1.1
+
+- **Fixed: editing could stall and leave duplicate notes.** When two notes of the same pitch
+  overlapped, changing one (pitch, position, length or channel, by typing, dragging or Step Input)
+  stopped for 4 seconds with "LUNA refused the edit", could add a copy of the note instead of
+  replacing it, and deleting it could fail. Each note is now changed or deleted correctly.
+
 ## What's new in 1.1.0
 
 **Note audition**
@@ -352,6 +359,14 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
+
+## Nouveautés de la 1.1.1
+
+- **Corrigé : une modification pouvait se bloquer et laisser des notes en double.** Quand deux
+  notes de même hauteur se chevauchaient, en modifier une (hauteur, position, longueur ou canal,
+  au clavier, à la souris ou avec Step Input) bloquait 4 secondes avec « LUNA refused the edit »,
+  pouvait ajouter une copie de la note au lieu de la remplacer, et la supprimer pouvait échouer.
+  Chaque note est maintenant modifiée ou supprimée correctement.
 
 ## Nouveautés de la 1.1.0
 

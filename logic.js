@@ -60,6 +60,9 @@ const CC_SHORT = {
   71: 'Reso', 72: 'Release', 73: 'Attack', 75: 'Decay',
 };
 
+// Per clip, the notes last paired by AddOnLogic.notes() and the rows they came from.
+const notesCache = new WeakMap();
+
 const AddOnLogic = {
   EditError,
   CC_NAMES,
@@ -382,6 +385,91 @@ const AddOnLogic = {
     }
   },
 
+  // ---- Notes, paired as LUNA pairs them --------------------------------------------------------
+
+  /**
+   * The notes of a clip, each with the end LUNA gives it. Use this, not the SDK's `midi.notes`:
+   * the SDK gives the first note-on of a pitch the first note-off in time, so when a note lies
+   * inside another of the same pitch and channel, it swaps their ends. LUNA takes the next
+   * note-off of that pitch and channel in ROW ID order (measured on LUNA 3.1.4.4731, 2027-01-01), and
+   * `clear`, `move_notes` and `trim_note_stop` silently do nothing for a note named with another
+   * end. Same fields and order as the SDK's list.
+   */
+  notes(midi) {
+    const rows = midi.events.items;
+    const cached = notesCache.get(midi);
+    if (cached?.rows === rows) return cached.notes;
+    const keys = new Map(); // "channel:pitch" -> { ons, offs }
+    for (const e of rows) {
+      const kind = e.status & 0xf0;
+      if (kind !== 0x90 && kind !== 0x80) continue;
+      const key = `${e.channel}:${e.data1}`;
+      if (!keys.has(key)) keys.set(key, { ons: [], offs: [] });
+      keys.get(key)[kind === 0x90 && e.data2 > 0 ? 'ons' : 'offs'].push(e);
+    }
+    const notes = [];
+    for (const { ons, offs } of keys.values()) {
+      const byId = (a, b) => a.rowid - b.rowid;
+      ons.sort(byId);
+      offs.sort(byId);
+      const ends = new Map();
+      const used = new Set();
+      let next = 0;
+      for (const on of ons) {
+        while (next < offs.length && offs[next].rowid < on.rowid) next++;
+        const off = offs[next];
+        if (!off || off.tick <= on.tick) continue;
+        ends.set(on, off);
+        used.add(off);
+      }
+      // Rows stored in another order: the first free note-off in time, as the SDK does.
+      const free = offs.filter((e) => !used.has(e)).sort((a, b) => a.tick - b.tick);
+      for (const on of ons.filter((e) => !ends.has(e)).sort((a, b) => a.tick - b.tick)) {
+        const k = free.findIndex((e) => e.tick > on.tick);
+        if (k >= 0) ends.set(on, free.splice(k, 1)[0]);
+      }
+      for (const on of ons) {
+        const off = ends.get(on);
+        notes.push(Object.freeze({
+          rowid: on.rowid, offRowid: off?.rowid, pitch: on.data1, channel: on.channel, startTick: on.tick, stopTick: off?.tick,
+          velocity: on.data2, offVelocity: off?.data2, muted: !on.enabled,
+        }));
+      }
+    }
+    notes.sort((a, b) => a.startTick - b.startTick || a.rowid - b.rowid);
+    notesCache.set(midi, { rows, notes, byId: new Map(notes.map((n) => [n.rowid, n])) });
+    return notes;
+  },
+
+  /** A note of the clip by row id, from {@link notes}. */
+  noteById(midi, rowid) {
+    AddOnLogic.notes(midi); // brings the cache up to date
+    return notesCache.get(midi).byId.get(Number(rowid));
+  },
+
+  /** Notes of {@link notes} as LUNA's `selection_notes` names them: session ticks, real ends. */
+  noteTuples(region, notes) {
+    const clipStart = region.clip.start.value ?? 0;
+    return notes.map((n) => [n.pitch, clipStart + n.startTick, clipStart + (n.stopTick ?? n.startTick), n.rowid]);
+  },
+
+  /**
+   * Delete notes (of {@link notes}) with one `clear` over a selection of exactly them, and put
+   * LUNA's selection back. The SDK's `midi.deleteNotes` names them with its own ends, and LUNA
+   * then deletes nothing. LUNA does not say so: the caller checks the result.
+   */
+  async clearNotes(session, region, notes) {
+    const ctx = session.context;
+    await ctx.refreshSelection().catch(() => {});
+    const saved = ctx.snapshot();
+    await ctx.selectNotes(region.playlist.id, AddOnLogic.noteTuples(region, notes));
+    try {
+      await ctx.run('clear', { session_uid: session.uid });
+    } finally {
+      await ctx.restore(saved).catch(() => {});
+    }
+  },
+
   /**
    * One table row per note or MIDI event that plays in the region (inside the piece), sorted
    * by position, then events before notes (a Program or Control set up the note it shares a
@@ -396,7 +484,7 @@ const AddOnLogic = {
     const inside = (tick) => tick >= from && tick < to;
     const out = [];
 
-    for (const note of region.clip.midi.notes.items) {
+    for (const note of AddOnLogic.notes(region.clip.midi)) {
       const tick = clipStart + note.startTick;
       if (!inside(tick)) continue;
       const lengthTicks = note.stopTick === undefined ? undefined : note.stopTick - note.startTick;
@@ -591,7 +679,7 @@ const AddOnLogic = {
 
   /**
    * Delete rows (notes and events) as ONE undo step:
-   * - notes with `deleteNotes`;
+   * - notes with `clear` ({@link clearNotes});
    * - a Control / Aftertouch / Program with set_controller_automation over [t, t] and no
    *   breakpoints, a Pitch Bend with `set_pitch_bends` the same way.
    * Those two reach an event by controller and tick, not by row, and when two events of one
@@ -603,7 +691,7 @@ const AddOnLogic = {
   async deleteRows(session, region, rows) {
     const midi = region.clip.midi;
     const clipStart = region.clip.start.value ?? 0;
-    const notes = rows.filter((r) => r.kind === 'note').map((r) => midi.notes.byId(String(r.rowid))).filter(Boolean);
+    const notes = rows.filter((r) => r.kind === 'note').map((r) => AddOnLogic.noteById(midi, r.rowid)).filter(Boolean);
     const events = rows.filter((r) => r.kind === 'event').map((r) => midi.events.byId(String(r.rowid))).filter(Boolean);
     const sameController = (a, b) => a.tick === b.tick && AddOnLogic.deleteKind(a) === AddOnLogic.deleteKind(b) &&
       (AddOnLogic.deleteKind(a) === 'pitchbend' || AddOnLogic.controlIdFor(a) === AddOnLogic.controlIdFor(b));
@@ -612,10 +700,10 @@ const AddOnLogic = {
     const skipped = events.length - reachable.length;
     const commands = (notes.length ? 1 : 0) + reachable.length;
     if (!commands) return { deleted: 0, skipped };
-    const noteCount = midi.notes.items.length - notes.length;
+    const noteCount = AddOnLogic.notes(midi).length - notes.length;
 
     const run = async () => {
-      if (notes.length) await midi.deleteNotes(notes);
+      if (notes.length) await AddOnLogic.clearNotes(session, region, notes);
       for (const e of reachable) {
         const tick = clipStart + e.tick;
         if (AddOnLogic.deleteKind(e) === 'controller') {
@@ -637,7 +725,7 @@ const AddOnLogic = {
 
     // By count, not by row id: LUNA may hand a later row the id of a deleted one.
     await Luna.settle(
-      () => midi.notes.items.length === noteCount && reachable.every((e) => !midi.events.items.some((x) => sameController(x, e))),
+      () => AddOnLogic.notes(midi).length === noteCount && reachable.every((e) => !midi.events.items.some((x) => sameController(x, e))),
       'delete events',
       { refresh: () => midi.refresh() },
     );
@@ -741,6 +829,9 @@ const AddOnLogic = {
     return { edits, skipped: rows.length - takers.length };
   },
 
+  /** Old and new notes side by side for this long: LUNA did not delete the old ones. */
+  DOUBLED_MS: 600,
+
   /**
    * Apply edits ([{ row, change }], absolute values, rows from {@link rows}) as ONE undo step in
    * LUNA, and resolve to a Map from each edited row's id to its id afterwards.
@@ -750,7 +841,9 @@ const AddOnLogic = {
    *   Bend values one `set_pitch_bends`. Refused for an event that shares its tick with another
    *   of its type (LUNA would change only one).
    * - Event positions: `moveEvents`, one post per distinct offset; rows keep their ids.
-   * - Any other note change rewrites the notes: one `deleteNotes` and one `addNotes`.
+   * - Any other note change rewrites the notes: one `clear` and one `addNotes`.
+   *   LUNA does not say when `clear` deleted nothing: if the old notes are still there beside the
+   *   new ones, the edit is undone and refused, so it never leaves doubles.
    * More than one command goes in a batch transaction, which LUNA undoes as one entry (fact 74).
    * Rewritten notes that were muted are muted again afterwards: a second entry.
    * Everything is checked before anything is sent; a refusal sends nothing.
@@ -772,7 +865,7 @@ const AddOnLogic = {
 
     for (const { row, change } of edits) {
       if (row.kind === 'note') {
-        const note = midi.notes.byId(String(row.rowid));
+        const note = AddOnLogic.noteById(midi, row.rowid);
         if (!note) throw new EditError('A note is gone; try again');
         const cur = {
           tick: clipStart + note.startTick,
@@ -785,7 +878,7 @@ const AddOnLogic = {
         if (Object.keys(next).every((k) => next[k] === cur[k])) continue;
         if (Object.keys(change).every((k) => k === 'velocity')) {
           values.push({ rowid: note.rowid, velocity: AddOnLogic.parseVelocity(next.velocity) });
-          expectValues.push(() => midi.notes.byId(String(note.rowid))?.velocity === next.velocity);
+          expectValues.push(() => AddOnLogic.noteById(midi, note.rowid)?.velocity === next.velocity);
           continue;
         }
         if (cur.lengthTicks === undefined) throw new EditError('A note has no end (note-off): only its velocity can change');
@@ -873,15 +966,16 @@ const AddOnLogic = {
     const same = (a, b) =>
       a.pitch === b.pitch && a.channel === b.channel && a.startTick === b.startTick && a.stopTick === b.stopTick;
     const rewritten = new Set(rewrites.map((r) => r.note.rowid));
-    const kept = new Map(midi.notes.items.filter((n) => !rewritten.has(n.rowid)).map((n) => [n.rowid, n]));
-    const noteCount = midi.notes.items.length;
+    const kept = new Map(AddOnLogic.notes(midi).filter((n) => !rewritten.has(n.rowid)).map((n) => [n.rowid, n]));
+    const noteCount = AddOnLogic.notes(midi).length;
     const wanted = rewrites.map(({ note, next }) => {
       const rel = next.tick - clipStart;
       return { from: note, startTick: rel, stopTick: rel + next.lengthTicks, pitch: next.pitch, channel: next.channel, velocity: next.velocity };
     });
     const matchRewrites = () => {
-      if (midi.notes.items.length !== noteCount) return null;
-      const fresh = midi.notes.items.filter((n) => !(kept.has(n.rowid) && same(kept.get(n.rowid), n)));
+      const now = AddOnLogic.notes(midi);
+      if (now.length !== noteCount) return null;
+      const fresh = now.filter((n) => !(kept.has(n.rowid) && same(kept.get(n.rowid), n)));
       const claimed = new Set();
       const found = [];
       for (const w of wanted) {
@@ -893,9 +987,23 @@ const AddOnLogic = {
       return found;
     };
 
+    // The new notes came but old ones stayed: LUNA did not delete them. Only after a moment, as
+    // the two changes may not show at the same time.
+    let doubledSince = null;
+    const doubled = () => {
+      const now = rewrites.length ? AddOnLogic.notes(midi) : [];
+      const stayed = rewrites.filter(({ note }) => now.some((n) => n.rowid === note.rowid && same(n, note))).length;
+      if (!stayed || now.length !== noteCount + stayed) {
+        doubledSince = null;
+        return false;
+      }
+      doubledSince ??= Date.now();
+      return Date.now() - doubledSince >= AddOnLogic.DOUBLED_MS;
+    };
+
     const run = async () => {
       if (rewrites.length) {
-        await midi.deleteNotes(rewrites.map((r) => r.note));
+        await AddOnLogic.clearNotes(session, region, rewrites.map((r) => r.note));
         await clip.addNotes(wanted.map((w) => ({ pitch: w.pitch, tick: w.startTick, lengthTicks: w.stopTick - w.startTick, velocity: w.velocity, channel: w.channel })));
       }
       if (values.length) {
@@ -911,8 +1019,10 @@ const AddOnLogic = {
 
     let found = null;
     let foundControllers = null;
+    let failed = false;
     await Luna.settle(
       () =>
+        (failed = doubled()) ||
         expectValues.every((f) => f()) &&
         expectMoves.every((f) => f()) &&
         (!wanted.length || (found = matchRewrites())) &&
@@ -920,6 +1030,11 @@ const AddOnLogic = {
       'edit events',
       { refresh: () => midi.refresh() },
     );
+    if (failed) {
+      await session.undo();
+      await Luna.settle(() => AddOnLogic.notes(midi).length === noteCount, 'undo the edit', { refresh: () => midi.refresh() });
+      throw new EditError('LUNA did not replace the note: the edit was undone, nothing changed');
+    }
     if (foundControllers) for (const [from, to] of foundControllers) if (ids.has(from)) ids.set(from, to);
     if (found) {
       wanted.forEach((w, i) => ids.set(w.from.rowid, found[i].rowid));
@@ -1110,13 +1225,13 @@ const AddOnLogic = {
       });
     // The notes the drag does not touch, as they were when it began (rewritten notes come back
     // under new ids, so they are whatever is not one of these).
-    const untouched = new Map(midi.notes.items.filter((n) => !notes.some((r) => r.rowid === n.rowid)).map((n) => [n.rowid, n]));
+    const untouched = new Map(AddOnLogic.notes(midi).filter((n) => !notes.some((r) => r.rowid === n.rowid)).map((n) => [n.rowid, n]));
     const findNotes = (want) => {
       const others = untouched;
       const claimed = new Set();
       const found = [];
       for (const w of want) {
-        const hit = midi.notes.items.find((n) => !claimed.has(n.rowid) && !others.has(n.rowid) && n.pitch === w.pitch && n.startTick === w.startTick && n.stopTick === w.stopTick);
+        const hit = AddOnLogic.notes(midi).find((n) => !claimed.has(n.rowid) && !others.has(n.rowid) && n.pitch === w.pitch && n.startTick === w.startTick && n.stopTick === w.stopTick);
         if (!hit) return null;
         claimed.add(hit.rowid);
         found.push(hit);
@@ -1141,7 +1256,7 @@ const AddOnLogic = {
         if (kind === 'velocity') {
           const want = new Map(takers.map((r) => [r.rowid, valueAt(r, sent)]));
           await Luna.settle(() => takers.every((r) => {
-            const now = r.kind === 'note' ? midi.notes.byId(String(r.rowid))?.velocity : midi.events.byId(String(r.rowid))?.data2;
+            const now = r.kind === 'note' ? AddOnLogic.noteById(midi, r.rowid)?.velocity : midi.events.byId(String(r.rowid))?.data2;
             return now === want.get(r.rowid);
           }), 'drag', refresh);
           return ids;
@@ -1395,11 +1510,7 @@ const AddOnLogic = {
    * the list keeps following it.
    */
   async selectInLuna(session, region, rowids) {
-    const clipStart = region.clip.start.value ?? 0;
-    const notes = [...rowids]
-      .map((id) => region.clip.midi.notes.byId(String(id)))
-      .filter(Boolean)
-      .map((n) => [n.pitch, clipStart + n.startTick, clipStart + (n.stopTick ?? n.startTick), n.rowid]);
+    const notes = AddOnLogic.noteTuples(region, [...rowids].map((id) => AddOnLogic.noteById(region.clip.midi, id)).filter(Boolean));
     const ctx = session.context;
     if (notes.length) return ctx.selectNotes(region.playlist.id, notes);
     await ctx.selectionNotes.set([]);
@@ -1545,7 +1656,7 @@ const AddOnLogic = {
       const ids = [];
       for (const w of wanted) {
         const hit = w.kind === 'note'
-          ? midi.notes.items.find((n) => !before.has(n.rowid) && !claimed.has(n.rowid) && n.pitch === w.pitch && n.channel === w.channel && n.startTick === w.tick && n.stopTick === w.stopTick)
+          ? AddOnLogic.notes(midi).find((n) => !before.has(n.rowid) && !claimed.has(n.rowid) && n.pitch === w.pitch && n.channel === w.channel && n.startTick === w.tick && n.stopTick === w.stopTick)
           : midi.events.items.find((e) => !before.has(e.rowid) && !claimed.has(e.rowid) && e.status === w.status && e.data1 === w.data1 && e.data2 === w.data2 && e.tick === w.tick);
         if (!hit) return null;
         claimed.add(hit.rowid);

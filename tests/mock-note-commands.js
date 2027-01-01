@@ -5,6 +5,11 @@
 // - inside a continuous transaction each call first undoes the previous one, so the gesture
 //   keeps only the last step (fact 115); outside one each call stands alone.
 
+/** The note-off LUNA gives a note-on: the next one of its pitch and channel in row id order (measured 2027-01-01). */
+const lunaNoteOff = (rows, on) => rows
+  .filter((r) => (r.status & 0xf0) === 0x80 && (r.status & 0x0f) === (on.status & 0x0f) && r.data1 === on.data1 && r.rowid > on.rowid)
+  .sort((x, y) => x.rowid - y.rowid)[0];
+
 const unpack = (v) => ({ status: (v >> 16) & 0xff, data1: (v >> 8) & 0xff, data2: v & 0xff });
 
 export function installNoteCommands(engine, { sessionUid, clipPath, clipStart }) {
@@ -29,8 +34,10 @@ export function installNoteCommands(engine, { sessionUid, clipPath, clipStart })
     const sel = (engine.value(ctx, 'selection_notes') ?? []).flatMap((p) => p.notes);
     return sel.map(([pitch, start, stop, rowid]) => {
       const on = rows.find((r) => r.rowid === rowid);
-      const off = rows.find((r) => (r.status & 0xf0) === 0x80 && r.data1 === pitch && r.tick === stop - clipStart);
-      return { on, off };
+      const off = on && lunaNoteOff(rows, on);
+      // LUNA finds a note by its exact start, end and row id (measured 2027-01-01).
+      const named = off && on.data1 === pitch && on.tick === start - clipStart && off.tick === stop - clipStart;
+      return named ? { on, off } : {};
     }).filter((n) => n.on && n.off);
   }
 
@@ -74,6 +81,29 @@ export function installNoteCommands(engine, { sessionUid, clipPath, clipStart })
   folder.commands.set('move_notes', (data) => apply('move_notes', data));
   folder.commands.set('trim_note_stop', (data) => apply('trim_note_stop', data));
   return { calls };
+}
+
+// `clear` with focus `notes`, as measured on LUNA 3.1.4.4731 (2027-01-01): it deletes a selected note
+// only when the selection names its exact start and end, its end being lunaNoteOff(); otherwise it
+// answers the same and deletes nothing. (The mock's own `clear` looks at the row id alone.)
+// `broken: true` never deletes, to test what the page does then.
+export function installStrictClear(engine, { sessionUid, clipPath, clipStart }) {
+  const ctx = `/sessions/${sessionUid}/contexts/main`;
+  const state = { broken: false };
+  engine.nodes.get(`${ctx}/commands`).commands.set('clear', () => {
+    if (state.broken) return null;
+    const t = engine.value(`${clipPath}/midi/table`, 'row_data');
+    const rows = t.row_ids.map((rowid, i) => ({ rowid, tick: t.tick[i], ...unpack(t.midi_data[i]) }));
+    const gone = new Set();
+    for (const [pitch, start, stop, rowid] of (engine.value(ctx, 'selection_notes') ?? []).flatMap((p) => p.notes)) {
+      const on = rows.find((r) => r.rowid === rowid);
+      const off = on && lunaNoteOff(rows, on);
+      if (off && on.data1 === pitch && on.tick === start - clipStart && off.tick === stop - clipStart) gone.add(on.rowid).add(off.rowid);
+    }
+    if (gone.size) engine.midiEdit(clipPath, 'deleted', [...gone].map((id) => ({ rowid: id })));
+    return null;
+  });
+  return state;
 }
 
 // `set_controller_automation`, as measured on LUNA 3.1.2.4699 (2026-11-25): it replaces the
