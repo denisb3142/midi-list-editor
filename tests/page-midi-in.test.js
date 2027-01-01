@@ -42,6 +42,7 @@ installNoteCommands(engine, { sessionUid: 'abc', clipPath: clip.path, clipStart:
 const html = readFileSync(new URL('../index.html', 'file://' + process.cwd() + '/tests/'), 'utf8');
 document.documentElement.innerHTML = html.replace(/<script[\s\S]*?<\/script>/g, '');
 localStorage.clear();
+localStorage.setItem('com.denisb3142.midi-list-editor.audition', 'false'); // its own test: page-audition.test.js
 await import('../logic.js');
 await import('../main.js');
 

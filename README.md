@@ -173,6 +173,13 @@ beside the Timeline, or in its own window.
 - **Fold the header**: the arrow next to the title hides the settings and filters, so a
   narrow panel keeps its height for the list (only the title and the column headers stay).
   Remembered. A "MIDI In" badge shows while MIDI In is on.
+- **Listen**: the loudspeaker at the right of the title bar. When it is on, a note you select
+  (click, Page Up, Page Down) is played by its track's instrument, with its velocity and for
+  its length (0.5 s at most). Changing a note's Num plays the new pitch at once: handy to
+  browse the sounds of a drum kit. Changing its velocity plays it at the new velocity (while
+  dragging, about every 150 ms, then the final value on release); with several notes selected,
+  only the first is heard. Listening writes nothing to the region and adds no undo
+  step. Silent while LUNA plays or records. Remembered.
 - **Help**: the **?** at the right of the title bar shows or hides a reminder of the clicks and
   shortcuts below the list. Hidden at first; remembered.
 - **Playhead line** between the rows. **Catch** scrolls the list to keep the line in view.
@@ -503,6 +510,14 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
   qu'un panneau étroit garde sa hauteur pour la liste (seuls le titre et l'en-tête des
   colonnes restent). L'état est mémorisé. Un badge « MIDI In » s'affiche tant que MIDI In est
   actif.
+- **Écoute** : le haut-parleur à droite de la barre du haut. Allumé, il fait jouer la note que
+  vous sélectionnez (clic, Page Up, Page Down) par l'instrument de sa piste, avec sa vélocité
+  et pendant sa longueur (0,5 s au plus). Changer le Num d'une note joue aussitôt la nouvelle
+  hauteur : pratique pour parcourir les sons d'une batterie. Changer sa vélocité la joue avec
+  la nouvelle valeur (en glissant, toutes les 150 ms environ, puis la valeur finale au
+  relâchement) ; si plusieurs notes sont sélectionnées, seule la première est jouée. L'écoute
+  n'écrit rien dans la région et n'ajoute rien à annuler. Silencieux pendant la lecture et
+  l'enregistrement. Choix retenu.
 - **Aide** : le **?** à droite de la barre du haut affiche ou masque un rappel des clics et des
   raccourcis sous la liste. Masquée au départ ; ce choix est mémorisé.
 - **Ligne du playhead** entre les lignes. **Catch** fait défiler la liste pour garder la

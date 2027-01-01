@@ -89,6 +89,10 @@ let collapsed = load('collapsed', false, (v) => typeof v === 'boolean');
 // The help on clicks and shortcuts below the list (the "?" button): hidden at first, remembered.
 let helpOpen = load('helpOpen', false, (v) => typeof v === 'boolean');
 
+// Audition (the loudspeaker button): selected notes, and notes whose Num or Val changes, are heard; remembered.
+let auditionOn = load('audition', true, (v) => typeof v === 'boolean');
+let sounding = null; // the auditioned note being held: { client, note, timer }
+
 // Quantize (the Q button): the grid it snaps note starts to, remembered.
 let quantize = load('quantize', AddOnLogic.DEFAULT_QUANTIZE, (v) => AddOnLogic.QUANTIZE.some((q) => q.value === v));
 
@@ -458,6 +462,93 @@ function adoptFromLuna() {
   paintSelection({ scroll: true });
 }
 
+// ---- Audition -----------------------------------------------------------------------------------
+//
+// Called from the user's own gestures in the list only, not from selectOnly(): a selection taken
+// from LUNA's piano roll stays silent, and so do MIDI In's played notes (LUNA already plays them)
+// and the note Advance moves to.
+
+const transportRuns = () => session?.transport.playing.value === true || session?.transport.recordEnabled.value === true;
+
+/** Play `row` on its track's instrument, with the pitch or velocity `change` gives it. Writes nothing. */
+function audition(row, change) {
+  if (!auditionOn || !luna || !region?.track || row?.kind !== 'note' || transportRuns()) return;
+  stopAudition(); // one note at a time
+  const client = luna;
+  const note = { sessionUid: session.uid, trackUid: region.track.id, channel: row.channel, pitch: change?.pitch ?? row.pitch, velocity: change?.velocity ?? row.velocity };
+  AddOnLogic.sendLiveNote(client, note, true).catch((e) => console.warn('MIDI List Editor: could not play the note', e));
+  sounding = { client, note, timer: setTimeout(stopAudition, AddOnLogic.auditionMs(session.musical.timeline, row)) };
+}
+
+/** Release the auditioned note, if one is held. */
+function stopAudition() {
+  if (!sounding) return null;
+  const { client, note, timer } = sounding;
+  sounding = null;
+  clearTimeout(timer);
+  return AddOnLogic.sendLiveNote(client, note, false).catch(() => {});
+}
+
+/** The note under the cursor. */
+function auditionPicked() {
+  if (picked) audition(rowById(picked.rowid));
+}
+
+/**
+ * Of the rows a change applies to, the one to hear: for Num the note under the cursor, for Val the
+ * first note. Other columns are silent.
+ */
+function auditionRow(list, column) {
+  const notes = list.filter((r) => r.kind === 'note');
+  if (column === 'num') return notes.find((r) => r.rowid === picked?.rowid) ?? notes[0];
+  return column === 'val' ? notes[0] : undefined;
+}
+
+/** A planned change of Num or Val: hear the note as it will be, without waiting for LUNA. */
+function auditionPlan(plan, column) {
+  const row = auditionRow(plan.edits.map((e) => e.row), column);
+  if (row) audition(row, plan.edits.find((e) => e.row === row).change);
+}
+
+/** Hear the dragged note at the value it has now. */
+function auditionDrag(d) {
+  clearTimeout(d.auditionTimer);
+  d.auditionTimer = null;
+  const row = auditionRow(d.takers, d.column);
+  if (!row) return;
+  d.heardAt = performance.now();
+  d.heardAmount = d.amount;
+  // Back at its start, the row has no change.
+  audition(row, AddOnLogic.dragChanges(d.takers, d.column, d.amount).find((c) => c.row.rowid === row.rowid)?.change);
+}
+
+/** The drag moved: Num is heard at each pitch, Val at most every AUDITION_EVERY_MS (the latest value). */
+function auditionDragMoved(d) {
+  const wait = d.column === 'val' && d.heardAt !== undefined ? d.heardAt + AddOnLogic.AUDITION_EVERY_MS - performance.now() : 0;
+  if (wait <= 0) auditionDrag(d);
+  else d.auditionTimer ??= setTimeout(() => auditionDrag(d), wait);
+}
+
+function paintAudition() {
+  const btn = $('audition');
+  btn.setAttribute('aria-pressed', String(auditionOn));
+  btn.title = auditionOn
+    ? 'Listen: on. A note you select, or whose Num or velocity you change, is played by its track\'s instrument (not while LUNA plays or records). Click to turn off.'
+    : 'Listen: off. Click to hear the notes you select, and the pitches and velocities you choose.';
+}
+
+function wireAudition() {
+  const btn = $('audition');
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // the list keeps the keyboard
+  btn.addEventListener('click', () => {
+    auditionOn = !auditionOn;
+    save('audition', auditionOn);
+    if (!auditionOn) stopAudition();
+    paintAudition();
+  });
+  paintAudition();
+}
+
 // ---- Editing ----------------------------------------------------------------------------------
 
 /** Run a planned edit, follow the edited rows to their new ids, and report what was skipped. */
@@ -568,6 +659,7 @@ async function commitEditor(move = 0) {
       return; // stay in the field so the user can fix it
     }
     closeEditor();
+    auditionPlan(plan, column);
     await runEdits(plan, column);
   }
   if (move && picked) tabTo(move, group);
@@ -599,6 +691,7 @@ function tabTo(move, group) {
     if (!group && row.rowid !== picked.rowid) {
       selected = new Set([row.rowid]);
       anchor = row.rowid;
+      audition(row);
     }
     picked = { rowid: row.rowid, column };
     selectionChanged({ scroll: true });
@@ -757,6 +850,7 @@ async function step(dir, size) {
   while (steps.length && picked) {
     const { dir: n, size: s } = steps.shift();
     const plan = AddOnLogic.planStep(session, targetsFor(picked.rowid), picked.column, n, s, division, snapOn);
+    auditionPlan(plan, picked.column);
     await runEdits(plan, picked.column);
   }
   steps = [];
@@ -1294,6 +1388,7 @@ function setGestureAmount(amount) {
   d.amount = next;
   paintDrag();
   d.live?.set(next);
+  auditionDragMoved(d);
 }
 
 function moveDrag(e) {
@@ -1327,6 +1422,10 @@ async function endDrag(cancel) {
   d.ending = true;
   clearTimeout(encoderTimer);
   encoderTimer = null;
+  clearTimeout(d.auditionTimer);
+  // Released: the final velocity is heard, unless it has only just been (a double hit).
+  const justHeard = d.heardAmount === d.amount && performance.now() - d.heardAt < AddOnLogic.AUDITION_EVERY_MS;
+  if (!cancel && d.column === 'val' && d.heardAt !== undefined && !justHeard) auditionDrag(d);
   if (cancel) {
     d.amount = 0;
     paintDrag();
@@ -1610,6 +1709,11 @@ function wireTable() {
       if (AddOnLogic.EDITABLE.includes(hit.column)) pending = { y: e.clientY, rowid: hit.rowid, column: hit.column, collapse: keep };
       else if (keep) selectOnly(hit.rowid, hit.column);
     }
+    // Once per click (not again on a double-click), and not for a row Cmd+click takes out.
+    // On the Val of several selected notes, a drag must play their first note only: wait for the
+    // mouse to come up without moving (mouseup below) to hear the clicked one.
+    const mayDragVal = pending?.collapse && hit.column === 'val';
+    if (e.detail <= 1 && selected.has(hit.rowid) && !mayDragVal) auditionPicked();
     e.preventDefault(); // no text selection on Shift+click or while dragging
     table.focus({ preventScroll: true });
   });
@@ -1631,7 +1735,10 @@ function wireTable() {
   });
   document.addEventListener('mouseup', () => {
     if (drag?.source === 'mouse') endDrag(false);
-    else if (pending?.collapse) selectOnly(pending.rowid, pending.column);
+    else if (pending?.collapse) {
+      selectOnly(pending.rowid, pending.column);
+      if (pending.column === 'val') auditionPicked();
+    }
     else ensureSorted();
     pending = null;
   });
@@ -1705,6 +1812,7 @@ function wireTable() {
       } else {
         selectOnly(next.rowid, picked.column);
       }
+      auditionPicked();
       paintSelection({ scroll: true });
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -2202,6 +2310,7 @@ async function bindSession() {
   if (suspended || !luna) return;
   const gen = generation;
   const stale = () => gen !== generation;
+  stopAudition();
   releaseAll(sessionReleases);
   releaseAll(regionReleases);
   region = null;
@@ -2250,7 +2359,10 @@ async function bindSession() {
   lunaGridChanged();
   keep(session.name.onChange(() => setStatus(session.name.value ?? session.uid)));
   // MIDI In pauses while LUNA records.
+  const hush = () => transportRuns() && stopAudition();
+  keep(session.transport.playing.onChange(hush));
   const recordingChanged = () => {
+    hush();
     recording = session.transport.recordEnabled.value === true;
     updateMidiIn();
   };
@@ -2337,6 +2449,7 @@ async function suspend() {
   generation++;
   lookup++;
   if (region) stash = { clipId: region.clip.id, selected, picked, anchor, scrollTop: scroller().scrollTop };
+  const released = stopAudition(); // no note left sounding once disconnected
   stopListening();
   midiInput = null;
   learning = false;
@@ -2375,6 +2488,7 @@ async function suspend() {
   $('message').hidden = true;
   setStatus('paused (hidden)');
   try {
+    await released;
     await flush;
     await client?.close();
   } catch {}
@@ -2400,5 +2514,6 @@ wireMidiIn();
 wireQuantize();
 wireCollapse();
 wireHelp();
+wireAudition();
 wireVisibility();
 start();

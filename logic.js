@@ -1763,6 +1763,45 @@ const AddOnLogic = {
     return rows.filter((r) => !hidden.has(r.type));
   },
 
+  // ---- Audition: hear a note from the list ------------------------------------------------------
+
+  /** A note is heard for its own length, at most this long... */
+  AUDITION_MAX_MS: 500,
+  /** ...and at least this long, so an instrument has time to start a very short one. */
+  AUDITION_MIN_MS: 30,
+
+  /** While a drag changes the velocity, a note is heard at most once in this time. */
+  AUDITION_EVERY_MS: 150,
+
+  /** How long to hold an auditioned note, in milliseconds (the longest when it has no end). */
+  auditionMs(timeline, row) {
+    const { AUDITION_MIN_MS: min, AUDITION_MAX_MS: max } = AddOnLogic;
+    if (typeof row.lengthTicks !== 'number') return max;
+    try {
+      const ms = (timeline.seconds(row.tick + row.lengthTicks) - timeline.seconds(row.tick)) * 1000;
+      return Number.isFinite(ms) ? Math.max(min, Math.min(max, ms)) : max;
+    } catch {
+      return max; // the tempo map is not loaded
+    }
+  },
+
+  /**
+   * Play (or release) a note live on a track, through its instrument: nothing is written to a clip
+   * and LUNA records no undo step (SDK fact 108). Posted raw, because SendMidi.sendMidi always
+   * sets `record_enabled`, which also plays the note on every record-enabled track, and
+   * sendNoteToTracks, which can leave it off, only sends on channel 1.
+   */
+  sendLiveNote(client, { sessionUid, trackUid, channel, pitch, velocity }, on) {
+    return client.raw.post('/sessions/send_midi', {
+      session_uid: sessionUid,
+      track_uid: trackUid,
+      byte_0: (on ? 0x90 : 0x80) | channel,
+      byte_1: pitch,
+      byte_2: on ? Math.max(1, velocity) : 0, // a note-on of velocity 0 would be a note-off
+      record_enabled: false,
+    });
+  },
+
   // ---- Settings that outlive an update ---------------------------------------------------------
   //
   // An update of the Add On starts with empty web storage (docs/MANIFEST.md, "Keeping data across
@@ -1774,7 +1813,7 @@ const AddOnLogic = {
   SETTINGS_CONTEXT: 'com.denisb3142.midi-list-editor',
 
   /** The remembered settings, by their localStorage name. */
-  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths', 'ccShortcuts', 'helpOpen'],
+  SETTINGS: ['grid', 'followLuna', 'snap', 'display', 'lengthMode', 'hidden', 'advanced', 'catch', 'sync', 'collapsed', 'quantize', 'midiInput', 'midiInCc', 'midiAdvance', 'moreOpen', 'widths', 'ccShortcuts', 'helpOpen', 'audition'],
 
   /** JSON with object keys sorted, to compare values whatever order LUNA gives their keys back in. */
   stableJson(value) {
