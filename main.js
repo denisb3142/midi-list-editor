@@ -72,7 +72,10 @@ let drag = null; // the drag in progress
 // ignored until it is done, and arrow presses queue up in `steps`.
 let busy = false;
 let steps = [];
+let stepping = false; // the loop that empties `steps` is running
 let syncing = false; // writing our selection to LUNA
+let syncRun = null; // that write, as a promise
+let syncAgain = null; // { force }: the selection changed meanwhile, write it again after
 // Hidden (panel or window closed, page in the background): the page lets go of LUNA, see suspend().
 let suspended = false;
 let suspendWanted = false; // hidden while an edit was running: suspend once it is done
@@ -96,11 +99,12 @@ let sounding = null; // the auditioned note being held: { client, note, timer }
 // Quantize (the Q button): the grid it snaps note starts to, remembered.
 let quantize = load('quantize', AddOnLogic.DEFAULT_QUANTIZE, (v) => AddOnLogic.QUANTIZE.some((q) => q.value === v));
 
-// MIDI In. Off at each opening; the input, the learned encoder CC and Advance are remembered.
+// MIDI In. Off at each opening; the input, the learned encoder CC and Step are remembered.
 let midiOn = false;
 let midiChoice = load('midiInput', AddOnLogic.ALL_KEYBOARDS, (v) => typeof v === 'string' && v.length > 0);
 let learnedCc = load('midiInCc', null, (v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 127));
-let advanceOn = load('midiAdvance', false, (v) => typeof v === 'boolean');
+// The Step Input option, called Advance until 1.0.7: its setting keeps that name, so a saved choice stays.
+let stepOn = load('midiAdvance', false, (v) => typeof v === 'boolean');
 let learning = false;
 let recording = false; // LUNA's session is recording: MIDI In pauses
 let midiInput = null; // Luna.MidiInput, per connection
@@ -109,7 +113,8 @@ let midiListening = null; // the choice listened to now, or null
 let midiMissing = false; // the chosen keyboard is not connected
 let chordBuffer = []; // note-ons arriving together
 let chordTimer = null;
-let pendingNote = null; // the played note waiting for the edit in flight
+let pendingNotes = []; // played notes waiting for the edit in flight (only the last one, without Step)
+let applyingNotes = false; // applyPlayedNotes() is at work
 let encoderTimer = null; // ends an encoder turn after a pause
 
 function load(name, fallback, ok) {
@@ -339,10 +344,11 @@ function render() {
   placePlayhead();
 }
 
-/** The faint bar behind a note's velocity, as long as the velocity is high (127 = full cell). */
+/** The bar behind a note's velocity: as long as the velocity is high (127 = full cell), and coloured by it. */
 function setVelocityBar(td, velocity) {
   td.classList.add('velocity');
   td.style.setProperty('--vel', `${Math.round((velocity / 127) * 1000) / 10}%`);
+  td.style.setProperty('--vel-hue', String(AddOnLogic.velocityHue(velocity)));
 }
 
 /** Repaint selection and cursor without rebuilding the table. */
@@ -427,21 +433,41 @@ function targetsFor(rowid) {
 
 const noteKey = (ids) => JSON.stringify([...ids].sort((a, b) => a - b));
 
-/** Mirror the selected notes to LUNA's note selection (its piano roll). */
-async function syncToLuna({ force = false } = {}) {
-  if (!syncOn || busy || !region) return;
-  const notes = [...selected].filter((id) => rowById(id)?.kind === 'note');
-  const key = noteKey(notes);
-  if (!force && key === lastSynced) return;
-  lastSynced = key;
-  syncing = true;
-  try {
-    await AddOnLogic.selectInLuna(session, region, notes);
-  } catch (e) {
-    console.warn('MIDI List Editor: could not select in LUNA', e);
-  } finally {
-    syncing = false;
+/**
+ * Mirror the selected notes to LUNA's note selection (its piano roll). One write is several
+ * messages, so two at once could mix and leave LUNA on the older selection: a change made during
+ * a write waits for its end. Resolves once LUNA has the latest selection.
+ */
+function syncToLuna({ force = false } = {}) {
+  if (!syncOn || busy || !region) return Promise.resolve();
+  if (syncRun) {
+    syncAgain = { force: force || !!syncAgain?.force };
+    return syncRun;
   }
+  syncRun = writeSelection(force);
+  return syncRun;
+}
+
+async function writeSelection(force) {
+  await null; // so syncRun is set before this can end
+  for (let next = { force }; next; next = syncAgain) {
+    syncAgain = null;
+    if (!syncOn || busy || !region) break; // an edit started: it writes the selection when it ends
+    const notes = [...selected].filter((id) => rowById(id)?.kind === 'note');
+    const key = noteKey(notes);
+    if (!next.force && key === lastSynced) continue;
+    lastSynced = key;
+    syncing = true;
+    try {
+      await AddOnLogic.selectInLuna(session, region, notes);
+    } catch (e) {
+      console.warn('MIDI List Editor: could not select in LUNA', e);
+    } finally {
+      syncing = false;
+    }
+  }
+  syncRun = null;
+  syncAgain = null;
   if (followPending) followSelection();
 }
 
@@ -466,7 +492,7 @@ function adoptFromLuna() {
 //
 // Called from the user's own gestures in the list only, not from selectOnly(): a selection taken
 // from LUNA's piano roll stays silent, and so do MIDI In's played notes (LUNA already plays them)
-// and the note Advance moves to.
+// and the note Step moves to.
 
 const transportRuns = () => session?.transport.playing.value === true || session?.transport.recordEnabled.value === true;
 
@@ -552,16 +578,26 @@ function wireAudition() {
 // ---- Editing ----------------------------------------------------------------------------------
 
 /** Run a planned edit, follow the edited rows to their new ids, and report what was skipped. */
-/** Resolves to true when the edit went through (or there was nothing to change), false if refused. */
-async function runEdits(plan, column) {
+/**
+ * Resolves to true when the edit went through (or there was nothing to change), false if refused.
+ * `then` moves the selection after an edit that went through: it runs as the edit shows, before
+ * waiting for LUNA to take the selection, so nothing (a click, the next played note) finds the
+ * cursor on the old row meanwhile.
+ */
+async function runEdits(plan, column, then) {
   pauseCatch();
   if (!plan.edits.length) {
     if (plan.skipped) showMessage(skippedText(plan, column), false);
+    if (then) {
+      then();
+      await syncToLuna();
+    }
     return true;
   }
   setBusy(true);
   let ok = true;
   try {
+    await syncRun; // the edit borrows LUNA's selection: let ours finish being written first
     const ids = await AddOnLogic.applyEdits(session, region, plan.edits);
     const remap = (id) => ids.get(id) ?? id;
     selected = new Set([...selected].map(remap));
@@ -576,6 +612,7 @@ async function runEdits(plan, column) {
     setBusy(false);
     render();
     paintSelection();
+    if (ok) then?.();
     // The SDK borrowed LUNA's selection for the edit and put the old one back, with the old row
     // ids: show ours again, then look the region up once (changes during the edit were ours).
     await syncToLuna({ force: true });
@@ -846,14 +883,21 @@ async function step(dir, size) {
   const last = steps.at(-1);
   if (last && last.size === size) last.dir += dir;
   else steps.push({ dir, size });
-  if (busy) return;
-  while (steps.length && picked) {
-    const { dir: n, size: s } = steps.shift();
-    const plan = AddOnLogic.planStep(session, targetsFor(picked.rowid), picked.column, n, s, division, snapOn);
-    auditionPlan(plan, picked.column);
-    await runEdits(plan, picked.column);
+  // One loop at a time: a press while LUNA takes the selection back (no longer busy) waits too, or
+  // two edits would start from the same value and one press would be lost.
+  if (busy || stepping) return;
+  stepping = true;
+  try {
+    while (steps.length && picked && region) {
+      const { dir: n, size: s } = steps.shift();
+      const plan = AddOnLogic.planStep(session, targetsFor(picked.rowid), picked.column, n, s, division, snapOn);
+      auditionPlan(plan, picked.column);
+      await runEdits(plan, picked.column);
+    }
+  } finally {
+    steps = [];
+    stepping = false;
   }
-  steps = [];
 }
 
 // ---- Creating, copying, pasting ---------------------------------------------------------------
@@ -1492,7 +1536,7 @@ function stopListening() {
   chordBuffer = [];
   clearTimeout(chordTimer);
   chordTimer = null;
-  pendingNote = null;
+  pendingNotes = [];
 }
 
 function paintMidiIn(paused = midiOn ? AddOnLogic.midiInPaused({ recording }) : null) {
@@ -1529,19 +1573,30 @@ function onPlayedNote(m) {
     const n = AddOnLogic.chordNote(chordBuffer);
     chordBuffer = [];
     if (!n) return;
-    pendingNote = n; // played during an edit: only the last one counts
-    applyPlayedNote();
+    // Played during an edit: with Step each note is for the next row, so all wait their turn;
+    // without it they are all for the same row, and only the last one counts.
+    if (!stepOn) pendingNotes = [];
+    pendingNotes.push(n);
+    applyPlayedNotes();
   }, AddOnLogic.CHORD_MS + 10);
 }
 
-async function applyPlayedNote() {
-  if (!pendingNote) return;
-  if (busy || drag || editor) {
-    setTimeout(applyPlayedNote, 50);
-    return;
+/** Apply the waiting notes one after the other, each once the page and LUNA are done with the last. */
+async function applyPlayedNotes() {
+  if (applyingNotes) return;
+  applyingNotes = true;
+  try {
+    while (pendingNotes.length) {
+      // `syncing` too: an edit borrows LUNA's selection, so it must not start while ours is written.
+      if (busy || syncing || drag || editor) await new Promise((r) => setTimeout(r, 20));
+      else await applyPlayedNote(pendingNotes.shift());
+    }
+  } finally {
+    applyingNotes = false;
   }
-  const { note, velocity } = pendingNote;
-  pendingNote = null;
+}
+
+async function applyPlayedNote({ note, velocity }) {
   if (!picked || !region) return showMessage('MIDI In: click a note first', false);
   const cursorRow = rowById(picked.rowid);
   const targets = targetsFor(picked.rowid);
@@ -1553,12 +1608,12 @@ async function applyPlayedNote() {
     return;
   }
   const column = picked.column;
-  // Advance goes to the note that follows NOW, before the edit: the edited note may sort
+  // Step goes to the note that follows NOW, before the edit: the edited note may sort
   // elsewhere once its pitch changes (same position, other pitch), and must not be skipped to.
-  const next = advanceOn ? nextNoteAfter(cursorRow, targets) : null;
-  const ok = await runEdits(plan, 'num');
-  // Refused (by LUNA): the note did not change, so the cursor stays on it.
-  if (advanceOn && ok) advanceTo(next, column);
+  const next = stepOn ? nextNoteAfter(cursorRow, targets) : null;
+  const ok = await runEdits(plan, 'num', stepOn ? () => stepTo(next, column) : undefined);
+  // Refused by LUNA: the cursor stays, and the notes played after it were not meant for this row.
+  if (!ok) pendingNotes = [];
 }
 
 /** The first note after `row` in the list that is not one of the notes being edited. */
@@ -1568,12 +1623,14 @@ function nextNoteAfter(row, targets) {
   return rows.slice(i + 1).find((r) => r.kind === 'note' && !edited.has(r.rowid)) ?? null;
 }
 
-/** Advance: put the cursor on the note chosen before the edit (it was not edited: same id). */
-function advanceTo(next, column) {
+/** Step: put the cursor on the note chosen before the edit (it was not edited: same id). */
+function stepTo(next, column) {
   const row = next && rowById(next.rowid);
   if (!row) return showMessage('MIDI In: that was the last note', false);
-  selectOnly(row.rowid, column);
-  paintSelection({ scroll: true });
+  selected = new Set([row.rowid]);
+  anchor = row.rowid;
+  picked = { rowid: row.rowid, column };
+  paintSelection({ scroll: true }); // runEdits writes it to LUNA
 }
 
 /** The learned encoder edits the value under the cursor; a pause ends the turn (one undo entry). */
@@ -1657,11 +1714,11 @@ function wireMidiIn() {
     }
     paintMidiIn();
   });
-  const adv = $('midiAdvance');
-  adv.checked = advanceOn;
-  adv.addEventListener('change', () => {
-    advanceOn = adv.checked;
-    save('midiAdvance', advanceOn);
+  const stepBox = $('midiStep');
+  stepBox.checked = stepOn;
+  stepBox.addEventListener('change', () => {
+    stepOn = stepBox.checked;
+    save('midiAdvance', stepOn);
   });
   fillMidiInputs();
   paintMidiIn();

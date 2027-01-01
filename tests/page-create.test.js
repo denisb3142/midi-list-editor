@@ -119,6 +119,11 @@ describe('velocity bar and Length / End', () => {
     expect(cell(0, 'val').classList.contains('velocity')).toBe(true);
     expect(cell(0, 'val').style.getPropertyValue('--vel')).toBe('100%');
     expect(cell(2, 'val').style.getPropertyValue('--vel')).toBe('50.4%');
+    // Coloured by value: blue, green, yellow, orange, red.
+    expect(cell(0, 'val').style.getPropertyValue('--vel-hue')).toBe('0');
+    const hues = Array.from({ length: 128 }, (_, v) => AddOnLogic.velocityHue(v));
+    expect([hues[0], hues[25], hues[50], hues[72], hues[100], hues[127]]).toEqual([220, 205, 130, 52, 28, 0]);
+    expect(hues.every((h, v) => v === 0 || h <= hues[v - 1])).toBe(true);
     expect(cell(1, 'val').classList.contains('velocity')).toBe(false); // not on events
   });
 

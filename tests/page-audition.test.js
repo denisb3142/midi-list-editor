@@ -262,17 +262,17 @@ describe('audition', () => {
     expect(engine.midiSent).toEqual([]);
   });
 
-  it('a note played through MIDI In is not played twice, nor the one Advance moves to', async () => {
+  it('a note played through MIDI In is not played twice, nor the one Step moves to', async () => {
     click(1);
     await quiet();
     engine.midiSent.length = 0;
-    $('midiAdvance').click();
+    $('midiStep').click();
     $('midiIn').click();
     await pause(20);
     engine.receiveMidi('keys', [[0x90, 50, 99]]);
-    await until(() => trs()[2].classList.contains('selected'), 'the advance');
+    await until(() => trs()[2].classList.contains('selected'), 'the step');
     $('midiIn').click();
-    $('midiAdvance').click();
+    $('midiStep').click();
     expect(engine.midiSent).toEqual([]);
   });
 

@@ -1763,6 +1763,16 @@ const AddOnLogic = {
     return rows.filter((r) => !hidden.has(r.type));
   },
 
+  /** The velocity bar's hue (degrees): blue when soft, then green, yellow, orange, and red at 127. */
+  velocityHue(velocity) {
+    const stops = [[0, 220], [25, 205], [50, 130], [72, 52], [100, 28], [127, 0]]; // [velocity, hue]
+    const v = Math.max(0, Math.min(127, velocity));
+    const i = stops.findIndex(([top]) => v <= top);
+    if (i === 0) return stops[0][1];
+    const [[v0, h0], [v1, h1]] = [stops[i - 1], stops[i]];
+    return Math.round(h0 + ((h1 - h0) * (v - v0)) / (v1 - v0));
+  },
+
   // ---- Audition: hear a note from the list ------------------------------------------------------
 
   /** A note is heard for its own length, at most this long... */

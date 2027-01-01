@@ -24,6 +24,7 @@ sessionStorage.clear();
 // Settings a 1.0.2 page left in this install's web storage.
 localStorage.setItem(KEY('quantize'), JSON.stringify('8'));
 localStorage.setItem(KEY('hidden'), JSON.stringify(['cc']));
+localStorage.setItem(KEY('midiAdvance'), 'true'); // the option now called Step Input
 await import('../logic.js');
 await import('../main.js');
 
@@ -53,6 +54,13 @@ describe('settings kept in luna.storage', () => {
     await until(async () => (await store.get('settings'))?.quantize === '8', 'the first copy in LUNA');
     expect(await store.get('settings')).toMatchObject({ quantize: '8', hidden: ['cc'] });
     expect($('quantize').value).toBe('8');
+  });
+
+  it('a choice saved as Advance ticks Step Input, and unticking it is saved', async () => {
+    expect($('midiStep').checked).toBe(true);
+    expect($('midiStep').closest('label').textContent.trim()).toBe('Step Input');
+    $('midiStep').click();
+    await until(async () => (await store.get('settings'))?.midiAdvance === false, 'the change in LUNA');
   });
 
   it('sends a change after a short pause, as one value', async () => {

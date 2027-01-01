@@ -144,6 +144,25 @@ describe('MIDI List Editor: filters, selection, group edits', () => {
     expect(table()).toHaveLength(5);
   });
 
+  it('two quick clicks leave LUNA on the last one, even when the first is slow to write', async () => {
+    const real = AddOnLogic.selectInLuna;
+    let calls = 0;
+    AddOnLogic.selectInLuna = async (...args) => {
+      if (calls++ === 0) await new Promise((r) => setTimeout(r, 100));
+      return real(...args);
+    };
+    try {
+      click(1); // C4
+      click(0); // the Control, at once
+      await new Promise((r) => setTimeout(r, 250));
+    } finally {
+      AddOnLogic.selectInLuna = real;
+    }
+    await until(() => true, 'idle');
+    expect(lunaNotes()).toEqual([]);
+    expect(selectedRows()).toEqual([0]);
+  });
+
   it("follows notes selected in LUNA's piano roll", async () => {
     const g4 = clip.midi.notes.items.find((n) => n.pitch === 67);
     engine.setValue(CTX, 'selection_notes', [{ playlist_uid: lane.id, notes: [[67, BAR + g4.startTick, BAR + g4.stopTick, g4.rowid]] }]);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// MIDI In's Advance, exactly as the README and the tooltip describe it: only notes are visited
+// MIDI In's Step Input, exactly as the README and the tooltip describe it: only notes are visited
 // (events and filtered-out notes are skipped), a chord moves as one and then a single note is
 // selected, the last note keeps the cursor, and a refused edit does not move it.
 import { readFileSync } from 'node:fs';
@@ -82,8 +82,8 @@ async function play(note, velocity = 90) {
   await pause(80); // the chord window
 }
 
-describe('MIDI In: Advance', () => {
-  it('starts with MIDI In and Advance on', async () => {
+describe('MIDI In: Step Input', () => {
+  it('starts with MIDI In and Step on', async () => {
     engine.setValue(CTX, 'selection_start', BAR);
     engine.setValue(CTX, 'selection_stop', 3 * BAR);
     engine.setValue(CTX, 'selection_playlists', [lane.id]);
@@ -91,9 +91,9 @@ describe('MIDI In: Advance', () => {
     await until(() => table().length === 8, 'eight rows');
     expect(table().map((r) => `${r[1]} ${r[3]}`)).toEqual(['Note C4', 'Control 64', 'Note E4', 'Pitch Bend ', 'Note G4', 'Note B4', 'Note C2', 'Note D5']);
     $('midiIn').click();
-    $('midiAdvance').click();
-    expect($('midiAdvance').checked).toBe(true);
-    expect($('midiAdvance').closest('label').title).toMatch(/correct a melody note by note/);
+    $('midiStep').click();
+    expect($('midiStep').checked).toBe(true);
+    expect($('midiStep').closest('label').title).toMatch(/correct a melody note by note/);
   });
 
   it('skips the events: from C4 past the Sustain to E4', async () => {
@@ -152,5 +152,60 @@ describe('MIDI In: Advance', () => {
     await pause(50);
     expect(at('B4')).toBeGreaterThanOrEqual(0); // unchanged
     expect(cursorNote()).toBe(before);
+  });
+
+  // LUNA takes a moment to take the selection back after each edit. Made long here, so what
+  // happens in that gap does not depend on how fast this computer is.
+  async function withSlowSelection(ms, fn) {
+    const real = AddOnLogic.selectInLuna;
+    AddOnLogic.selectInLuna = async (...args) => {
+      await pause(ms);
+      return real(...args);
+    };
+    try {
+      await fn();
+    } finally {
+      AddOnLogic.selectInLuna = real;
+    }
+  }
+  const shown = () => table().filter((r) => r[1] === 'Note').map((r) => r[3]);
+
+  it('a note played right after an edit goes to the next note, not to the one just edited', async () => {
+    click(0); // D4, then F4
+    await pause(50);
+    expect(shown().slice(0, 2)).toEqual(['D4', 'F4']);
+    await withSlowSelection(250, async () => {
+      await play(64); // D4 -> E4
+      await until(() => shown()[0] === 'E4', 'the first edit');
+      await play(69); // F4 -> A4, while LUNA still takes the selection
+      await pause(700);
+    });
+    await until(() => true, 'idle');
+    expect(shown().slice(0, 2)).toEqual(['E4', 'A4']);
+  });
+
+  it('the cursor is on the next note as soon as the edit shows, and a click then is kept', async () => {
+    click(0);
+    await pause(50);
+    await withSlowSelection(250, async () => {
+      await play(62); // E4 -> D4
+      await until(() => shown()[0] === 'D4', 'the edit');
+      expect(cursorNote()).toBe('A4');
+      click(at('B4')); // the user goes elsewhere meanwhile
+      await pause(700);
+      expect(cursorNote()).toBe('B4');
+    });
+  });
+
+  it('notes played faster than LUNA edits are all used, in order', async () => {
+    click(0);
+    await pause(50);
+    const from = shown();
+    await withSlowSelection(250, async () => {
+      for (const note of [60, 64, 65]) await play(note); // three notes within one edit
+      await pause(1400);
+    });
+    await until(() => true, 'idle');
+    expect([from.slice(0, 3), shown().slice(0, 3)]).toEqual([['D4', 'A4', 'G4'], ['C4', 'E4', 'F4']]);
   });
 });

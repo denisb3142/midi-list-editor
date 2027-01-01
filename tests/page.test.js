@@ -155,6 +155,26 @@ describe('MIDI List Editor page', () => {
     expect(posts.length).toBeLessThan(4); // the first press goes out; the rest go as one
   });
 
+  it('loses no arrow press made while LUNA takes the selection back after an edit', async () => {
+    const real = AddOnLogic.selectInLuna;
+    AddOnLogic.selectInLuna = async (...args) => {
+      await new Promise((r) => setTimeout(r, 80));
+      return real(...args);
+    };
+    try {
+      key($('table'), 'ArrowDown');
+      await until(() => table()[1][4] === '47', 'the first press');
+      for (let i = 0; i < 3; i++) key($('table'), 'ArrowUp'); // in the gap after it
+      await new Promise((r) => setTimeout(r, 500));
+    } finally {
+      AddOnLogic.selectInLuna = real;
+    }
+    await until(() => table()[1][4] === '50', 'all three presses');
+    key($('table'), 'ArrowDown');
+    key($('table'), 'ArrowDown');
+    await until(() => table()[1][4] === '48', 'back');
+  });
+
   it('shows Position and Length in the Display format, whatever the grid', async () => {
     const display = $('display');
     expect([...display.options].map((o) => o.textContent)).toEqual(['Bar Beat 1/16 Tick', 'Bar Beat Tick', '1. 1. 1. 1 (with dots)', '1. 1. 1 (with dots)']);

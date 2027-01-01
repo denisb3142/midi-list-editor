@@ -188,8 +188,8 @@ describe('MIDI In', () => {
     expect(transactions(tx).map((t) => t[1])).toEqual([true, undefined]);
   });
 
-  it('Advance moves the cursor to the next note after each played note', async () => {
-    $('midiAdvance').click();
+  it('Step moves the cursor to the next note after each played note', async () => {
+    $('midiStep').click();
     expect(JSON.parse(localStorage.getItem('com.denisb3142.midi-list-editor.midiAdvance'))).toBe(true);
     click(0, 'num');
     await play('keys', [[0x90, 65, 100]]);
@@ -197,22 +197,22 @@ describe('MIDI In', () => {
     await until(() => pickedCell()?.[0] === 1, 'the cursor on the next note');
     await play('keys', [[0x90, 67, 100]]);
     await until(() => table()[1][3] === 'G4' || table().some((r, i) => i > 0 && r[3] === 'G4' && r[4] === '100'), 'the next note played into');
-    $('midiAdvance').click();
+    $('midiStep').click();
   });
 
-  it('Advance goes to the note that followed before the edit, even when the edit re-sorts', async () => {
+  it('Step goes to the note that followed before the edit, even when the edit re-sorts', async () => {
     // Two notes at one position: D3 then E3 (rows sort by position, then pitch).
     await clip.addNotes([{ pitch: 50, tick: 5 * B, lengthTicks: B, velocity: 64 }, { pitch: 52, tick: 5 * B, lengthTicks: B, velocity: 64 }]);
     await until(() => table().some((r) => r[3] === 'D3') && table().some((r) => r[3] === 'E3'), 'D3 and E3');
     const at = (name) => table().findIndex((r) => r[3] === name && r[1] === 'Note');
-    $('midiAdvance').click();
+    $('midiStep').click();
     click(at('D3'), 'num');
     await play('keys', [[0x90, 55, 100]]); // D3 -> G3: it now sorts after E3
     await until(() => at('G3') > at('E3') && at('G3') >= 0, 'G3 after E3');
     await until(() => pickedCell()?.[0] === at('E3'), 'the cursor on E3, the note that followed D3');
     await play('keys', [[0x90, 53, 100]]); // E3 -> F3
     await until(() => at('F3') >= 0, 'E3 became F3');
-    $('midiAdvance').click();
+    $('midiStep').click();
   });
 
   it('pauses while LUNA records and comes back after', async () => {

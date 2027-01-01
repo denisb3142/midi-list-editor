@@ -10,7 +10,22 @@ one undo step in LUNA (Cmd+Z).
 Requires LUNA 3.1.3 or later (version 1.0.2 runs on LUNA 3.1.2). Opens in the browser panel
 beside the Timeline, or in its own window.
 
-![MIDI List Editor 1.0.7: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes, Modulation and Expression events; the "?" button at the top right shows the help](screenshot.png)
+![MIDI List Editor 1.1.0: the compact filter bar with the CC shortcuts, Mod and Expr on, over notes, Modulation and Expression events; at the top right, the loudspeaker turns note audition on or off and the "?" shows the help](screenshot.png)
+
+## What's new in 1.1.0
+
+**Note audition**
+
+- Selecting a note in the list plays it through the track's instrument (short preview), handy
+  to find the right drum sample.
+- Changing a note's pitch or velocity plays it right away with the new value.
+- A small speaker button turns audition on or off; your choice is remembered.
+- No audition during playback or recording; nothing is written to the region.
+- Velocity bars are now colored by value, from blue (soft) to red (loud).
+- The Advance option is now called Step Input.
+- Fixed in Step Input: when you played quickly, a note could replace the one you had just corrected,
+  or be skipped. Now every note you play goes to the next note in the list, in order.
+- Includes the 1.0.7 changes: help text hidden by default, "?" button to show it.
 
 ## What's new in 1.0.7
 
@@ -23,7 +38,7 @@ beside the Timeline, or in its own window.
 ## What's new in 1.0.6
 
 - **Illustrated Tips** in this README: thirteen short tips (your own CC shortcuts, column
-  widths, ghost notes, one drum sound, MIDI In with Advance, Learn CC, Locators only…), two
+  widths, ghost notes, one drum sound, MIDI In with Step Input, Learn CC, Locators only…), two
   of them with a picture. See [Tips](#tips). The Add On itself is unchanged.
 
 ## What's new in 1.0.5
@@ -71,7 +86,7 @@ beside the Timeline, or in its own window.
 
 - **MIDI In**, as in Logic's Event List: play a note on your MIDI keyboard to give the note
   under the cursor its pitch and velocity (a selected chord moves as one), or turn a learned
-  encoder to edit the value under the cursor. **Advance** corrects a melody note by note.
+  encoder to edit the value under the cursor. **Step Input** corrects a melody note by note.
 - **Quantize** menu and **Q** button (or the Q key): snap the selected notes to 1/4 … 1/64 or
   triplets, keeping their lengths. One undo step.
 - **M column**: click to mute or unmute a note.
@@ -152,8 +167,8 @@ beside the Timeline, or in its own window.
   - **Learn CC**, then turn an encoder: that encoder alone edits the value under the cursor.
     Val and Num take the encoder's value; Position, Length and Ch move one step per encoder
     step. Each turn is one undo step;
-  - **Advance** (off by default, remembered) lets you correct a melody note by note from
-    your keyboard: with MIDI In on and Advance ticked, after each note you play, the
+  - **Step Input** (off by default, remembered) lets you correct a melody note by note from
+    your keyboard: with MIDI In on and Step Input ticked, after each note you play, the
     selection moves on to the next note. Exactly:
     - only notes are visited, in the list's order (by position; notes at the same position
       from low to high). Control, Pitch Bend, Aftertouch, Poly AT, Program and SysEx rows are
@@ -173,7 +188,7 @@ beside the Timeline, or in its own window.
 - **Fold the header**: the arrow next to the title hides the settings and filters, so a
   narrow panel keeps its height for the list (only the title and the column headers stay).
   Remembered. A "MIDI In" badge shows while MIDI In is on.
-- **Listen**: the loudspeaker at the right of the title bar. When it is on, a note you select
+- **Note audition**: the loudspeaker at the right of the title bar. When it is on, a note you select
   (click, Page Up, Page Down) is played by its track's instrument, with its velocity and for
   its length (0.5 s at most). Changing a note's Num plays the new pitch at once: handy to
   browse the sounds of a drum kit. Changing its velocity plays it at the new velocity (while
@@ -184,7 +199,8 @@ beside the Timeline, or in its own window.
   shortcuts below the list. Hidden at first; remembered.
 - **Playhead line** between the rows. **Catch** scrolls the list to keep the line in view.
   Scrolling or editing pauses it until you click Catch again.
-- A faint **velocity bar** behind each note's velocity.
+- A see-through **velocity bar** behind each note's velocity, colored by value: blue when soft,
+  then green, yellow, orange, and red for the loudest.
 - **Columns** can be resized from the header edge; double-click the edge to fit.
 - Your choices (display, filters, column widths…) are remembered.
 - **Light on memory**: closing the panel or the window unloads the Add On completely, so it
@@ -221,7 +237,7 @@ types: hide those with their buttons to keep that note alone.
 then double-click a value or press Enter and type the new one. It applies to every selected
 row, as one undo step.
 
-**Correct a melody note by note.** Turn MIDI In on, tick Advance and click the first note to
+**Correct a melody note by note.** Turn MIDI In on, tick Step Input and click the first note to
 fix. Each note you play gives it its pitch and velocity, then the selection moves on to the
 next note.
 
@@ -337,6 +353,23 @@ modification, d'une ligne ou de plusieurs, fait une seule entrée d'annulation d
 Nécessite LUNA 3.1.3 ou plus récent (la version 1.0.2 fonctionne sur LUNA 3.1.2). S'ouvre
 dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 
+## Nouveautés de la 1.1.0
+
+**Écoute des notes**
+
+- Sélectionner une note dans la liste la joue avec l'instrument de la piste (écoute courte),
+  pratique pour trouver le bon sample de batterie.
+- Changer la hauteur ou la vélocité d'une note la joue aussitôt avec la nouvelle valeur.
+- Un petit bouton haut-parleur active ou désactive l'écoute ; ton choix est retenu.
+- Pas d'écoute pendant la lecture ou l'enregistrement ; rien n'est écrit dans la région.
+- Les barres de vélocité sont maintenant colorées selon la valeur, du bleu (doux) au rouge
+  (fort).
+- L'option Advance s'appelle maintenant Step Input.
+- Corrigé dans Step Input : en jouant vite, une note pouvait remplacer celle que tu venais de
+  corriger, ou être ignorée. Maintenant, chaque note jouée va à la note suivante de la liste,
+  dans l'ordre.
+- Comprend les nouveautés de la 1.0.7 : aide masquée par défaut, bouton « ? » pour l'afficher.
+
 ## Nouveautés de la 1.0.7
 
 - **Plus de place pour la liste.** L'aide sur les clics et les raccourcis, sous la liste, est
@@ -349,7 +382,7 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 
 - **Une section Astuces illustrée** dans ce README : treize astuces courtes (vos propres
   raccourcis CC, la largeur des colonnes, les notes fantômes, un élément de batterie, MIDI In
-  avec Advance, Learn CC, Locators only…), dont deux avec une image. Voir
+  avec Step Input, Learn CC, Locators only…), dont deux avec une image. Voir
   [Astuces](#astuces). L'Add On lui-même ne change pas.
 
 ## Nouveautés de la 1.0.5
@@ -401,7 +434,7 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 - **MIDI In**, comme dans l'Event List de Logic : jouez une note sur votre clavier MIDI pour
   donner sa hauteur et sa vélocité à la note sous le curseur (un accord sélectionné est
   transposé d'un bloc), ou tournez un encodeur appris pour modifier la valeur sous le
-  curseur. **Advance** permet de corriger une mélodie note par note.
+  curseur. **Step Input** permet de corriger une mélodie note par note.
 - Menu **Quantize** et bouton **Q** (ou touche Q) : cale les notes sélectionnées sur 1/4 … 1/64
   ou en triolets, en gardant leur durée. Une seule étape d'annulation.
 - **Colonne M** : un clic mute ou démute une note.
@@ -486,13 +519,13 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
   - **Learn CC**, puis tournez un encodeur : cet encodeur seul modifie la valeur sous le
     curseur. Val et Num prennent la valeur de l'encodeur ; Position, Length et Ch avancent d'un
     pas par cran. Chaque mouvement d'encodeur est une seule étape d'annulation ;
-  - **Advance** (désactivé par défaut, mémorisé) permet de corriger une mélodie note par
-    note en jouant au clavier : avec MIDI In actif et Advance coché, après chaque note jouée,
+  - **Step Input** (désactivé par défaut, mémorisé) permet de corriger une mélodie note par
+    note en jouant au clavier : avec MIDI In actif et Step Input coché, après chaque note jouée,
     la sélection passe à la note suivante. Précisément :
     - seules les notes sont parcourues, dans l'ordre de la liste (par position ; à position
       égale, de la plus grave à la plus aiguë). Les lignes Control, Pitch Bend, Aftertouch,
       Poly AT, Program et SysEx sont sautées, ainsi que les notes masquées par les filtres.
-      Advance reste dans la région affichée ;
+      Step Input reste dans la région affichée ;
     - la note suivante est choisie avant la modification : une note qui change de place dans
       la liste parce que sa hauteur a changé ne fait pas sauter une note ;
     - avec plusieurs notes sélectionnées (un accord), tout l'accord est transposé de
@@ -523,7 +556,8 @@ dans le panneau à côté de la Timeline, ou dans sa propre fenêtre.
 - **Ligne du playhead** entre les lignes. **Catch** fait défiler la liste pour garder la
   ligne visible. Un défilement ou une modification le met en pause jusqu'à ce que vous
   cliquiez de nouveau sur Catch.
-- Une **barre de vélocité** discrète derrière la vélocité de chaque note.
+- Une **barre de vélocité** semi-transparente derrière la vélocité de chaque note, colorée selon
+  la valeur : bleu pour les plus faibles, puis vert, jaune, orange, et rouge pour les plus fortes.
 - **Colonnes** redimensionnables par le bord de leur en-tête ; un double-clic sur le bord
   ajuste la largeur au contenu.
 - Vos choix (affichage, filtres, largeurs…) sont mémorisés.
@@ -565,7 +599,7 @@ garder que cette note.
 pour en ajouter une), puis double-cliquez sur une valeur ou appuyez sur Entrée et tapez la
 nouvelle. Elle s'applique à toutes les lignes sélectionnées, en une seule étape d'annulation.
 
-**Corriger une mélodie note par note.** Activez MIDI In, cochez Advance et cliquez sur la
+**Corriger une mélodie note par note.** Activez MIDI In, cochez Step Input et cliquez sur la
 première note à corriger. Chaque note jouée lui donne sa hauteur et sa vélocité, puis la
 sélection passe à la note suivante.
 
